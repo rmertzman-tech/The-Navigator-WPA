@@ -1,0 +1,22 @@
+Navigator v3.6C — Guided First Session Flow
+
+Purpose
+This build adds a guided first-session workspace for new students and reviewers. It preserves v3.6B and adds one calmer pathway through the first Navigator experience.
+
+Install
+Replace index.html, manifest.json, and sw.js if using the PWA build. Keep the icons folder and .nojekyll.
+
+Suggested tests
+1. Load the app and confirm the Home page shows “Begin My First Navigator Session.”
+2. Open the guided flow and confirm it displays six chips: Pulse, Twin, Insight, Thread, Field, Move.
+3. Step 1: open Pulse, save a Pulse, then return to the guided flow. The progress count should update.
+4. Step 2: enter a short Twin signal and click “Open Twin with this signal.” Confirm the Twin workspace opens with the prompt loaded.
+5. Step 3: save one insight. Confirm a Twin Journal entry appears.
+6. Step 4: save one Living Thread. Confirm it appears under Living Threads.
+7. Step 5: save one simple Field Scan. Confirm it appears in Field Map.
+8. Step 6: save one Small Move. Confirm it appears in Moves and becomes the current move.
+9. Summary: return to the guided flow and confirm the First Navigator Map summarizes Pulse, Twin signal, insight, Thread, Field, and Move.
+10. Export a JSON backup and re-import/merge it in another browser or phone session. Core records should persist.
+
+Notes
+The first-session flow does not replace the full tools. It creates a gentle bridge into them.

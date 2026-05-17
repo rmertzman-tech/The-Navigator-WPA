@@ -1,0 +1,7 @@
+index.html: Inserted getPulseSignalEntries/getPulseLowestSignal/getPulseHighestSignal before formatPulseScores().
+index.html: Updated Student Reflection Export to use getPulseHighestSignal(latest).
+index.html: Added navigator-build meta marker.
+check.js: Inserted getPulseSignalEntries/getPulseLowestSignal/getPulseHighestSignal before formatPulseScores().
+check.js: Updated Student Reflection Export to use getPulseHighestSignal(latest).
+sw.js: Updated cache name to navigator-v3-6e-1-pulse-helper-shell.
+manifest.json: Updated description for v3.6E.1.

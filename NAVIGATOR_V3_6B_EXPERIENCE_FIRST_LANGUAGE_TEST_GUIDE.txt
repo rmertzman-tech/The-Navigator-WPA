@@ -1,0 +1,28 @@
+Navigator v3.6B — Experience-First Language Guide
+
+Purpose
+Make Navigator less intimidating for students by explaining formal terms as names for lived experiences they already know.
+
+Primary test path
+1. Open Home and confirm the Navigator Language panel appears.
+2. Open Start Here and confirm the language cards appear below the six-step progress area.
+3. Open Pulse and confirm the lived-version intro appears before the scoring guide.
+4. Open Twin and expand “Show me the lived version.”
+5. Open Threads and confirm the lived-version intro appears before the Thread form.
+6. Open Field Map and expand “Show me the lived version.” Also check the BioBond help near item 6.
+7. Open Moves and confirm the lived-version intro appears.
+8. Open Coaches and confirm the lived-version intro appears.
+9. Open Help and confirm “Navigator Language: the lived version first” appears before the feature explanations.
+10. Confirm existing core functions still work: Pulse save, Twin conversation, Thread save, Field Scan save, Move Card generation, JSON export, JSON merge.
+
+What changed
+- Added experience-first cards for Field, Suppression Gap, Move, Living Thread, BioBond, Daily Pulse, Context Assembly, and Twin.
+- Added lived-version explanations inside Pulse, Twin, Threads, Field Map, Moves, and Coaches.
+- Softened BioBond framing for student-facing use.
+- Updated PWA cache name so GitHub Pages/PWA devices refresh the shell.
+
+What did not change
+- No new data schema.
+- No new backend requirements.
+- No changes to local-first privacy posture.
+- No changes to JSON export/import/merge format.

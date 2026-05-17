@@ -1,0 +1,22 @@
+Navigator v3.5.1 — EBB Capability Coach Content Patch
+
+This release is a focused content/usability patch on top of Navigator v3.5.
+
+Added/refined:
+- Franklin / Structural Racism case framing for EBB consequentialism and long-arc institutional harm analysis.
+- Franklin default scores: movement 2, refusal 2, redesign 3, stress high, suppression high.
+- Persistent Reflect prompts in the Guided Introduction.
+- Lesson 3 educational/non-clinical disclaimer.
+- Challenger default status type: Established / well-supported evidence.
+- AI / Student Deadline Pressure prompt rewritten to avoid casual language and foreground survival compression, academic integrity, and institutional responsibility.
+- Case dropdown order: Challenger, Hanna, Franklin, Maathai, AI Deadline Pressure, Workplace Moral Stress, My own situation.
+
+Not added:
+- No weekly class timing notices were added, so this build remains flexible for changing Fall course schedules and non-course use.
+
+PWA notes:
+- Service worker cache name updated to navigator-v3-5-1-ebb-capability-content-patch-shell.
+- If an older build appears, use Navigator Help → Clear PWA cache / unregister service worker, then reload.
+
+
+Navigator v3.6B note: This build adds an experience-first language layer so students encounter Field, Suppression Gap, Move, Living Thread, BioBond, Daily Pulse, Context Assembly, and Twin as names for lived experiences rather than as technical vocabulary to memorize.

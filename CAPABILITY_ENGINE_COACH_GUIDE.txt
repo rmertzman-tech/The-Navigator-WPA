@@ -1,0 +1,18 @@
+Navigator v3.4 — Capability Engine Coach Guide
+
+Purpose
+The Capability Engine Coach is an Applications module that translates cross-scale agency ideas into practical Navigator actions. It is not a medical, therapeutic, or diagnostic tool. It is a guided reasoning arena for asking: what capabilities are being opened or closed in this situation, and what small move could preserve future agency?
+
+How to test
+1. Open Applications & Coaches.
+2. Open Capability Engine Coach.
+3. Click Learn and confirm that the primer explains status discipline and the three capability freedoms.
+4. Click Example and confirm the prompt box is filled.
+5. Build Local Coach Note and confirm the output includes: Formal Status Map, Three Capability Freedoms, Stress/Pulse/Coherence, Functional Equivalence/OS2 Bridge, Navigator Actions, Simulation Variables, and One Question to Continue.
+6. Save the note. Confirm it appears in saved Coach Notes.
+7. Click Ask Twin and confirm it moves the note into the Twin conversation prompt.
+8. Export JSON and confirm the Coach Note is preserved.
+9. Merge-import the same JSON into another browser/device and confirm the Coach Note survives without deleting earlier memory.
+
+Design principle
+Navigator remains the core agency platform. Coaches are guided pathways for applying that platform to particular life, learning, research, and ethical tasks.

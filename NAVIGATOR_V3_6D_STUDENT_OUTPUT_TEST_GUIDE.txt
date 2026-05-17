@@ -1,0 +1,17 @@
+Navigator v3.6D — Student Output and Reflection Export Test Guide
+
+Purpose: confirm that students can create a private-safe, assignment-ready reflection without exporting full private memory.
+
+Suggested tests:
+1. Open Home and click Student Output. It should open Memory and scroll to Student Reflection Export.
+2. Generate the default My First Navigator Map output. Confirm the text appears in the preview box.
+3. Change output type to EBB Reflection. Confirm the preview updates.
+4. Toggle Pulse / Field / Move / Capability checkboxes and confirm the generated output changes.
+5. Confirm raw Twin conversation is not included.
+6. Confirm Document Capsule contents and raw PRF JSON are not included.
+7. Use Copy Output. Paste somewhere safe and confirm text copied.
+8. Use Download TXT. Confirm a text file downloads.
+9. Use Ask Twin to Review Output. Confirm the Twin input is prefilled with the output and privacy instruction.
+10. Complete or revisit Guided First Session summary and click Create Student Reflection Output. Confirm it routes to the output panel.
+
+Fall EBB readiness note: This output is intended as a student-facing bridge between private self-discovery and shareable classroom reflection. Students should edit before submitting anything.

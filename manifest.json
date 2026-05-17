@@ -1,0 +1,109 @@
+{
+  "id": "./",
+  "name": "The Navigator",
+  "short_name": "Navigator",
+  "description": "The Navigator v3.6E.1 complete PWA package: Pulse Helper Patch for Student Reflection Export, plus the v3.6E visual polish/accessibility improvements, Guided First Session, Daily Pulse, Co-Living Twin, Living Threads, Field Maps, Move Cards, Coaches, local-first memory, and JSON Merge Import.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#060b18",
+  "theme_color": "#0D5E57",
+  "orientation": "any",
+  "categories": [
+    "education",
+    "productivity",
+    "lifestyle"
+  ],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Start Here + Help",
+      "short_name": "Start Here",
+      "description": "Open the student-friendly Start Here pathway and Help language guide.",
+      "url": "./#start",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Student Reflection Output",
+      "short_name": "Output",
+      "description": "Create a private-safe reflection output from Navigator work.",
+      "url": "./#memory",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Guided First Session",
+      "short_name": "First Session",
+      "description": "Open the guided first Navigator session.",
+      "url": "./#firstsession",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Daily Pulse",
+      "short_name": "Pulse",
+      "description": "Open Navigator for today’s coherence check-in.",
+      "url": "./#pulse",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Talk with Twin",
+      "short_name": "Twin",
+      "description": "Open the Twin conversation.",
+      "url": "./#twin",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Capability Engine Coach",
+      "short_name": "Capability",
+      "description": "Open Navigator to use the Capability Engine Coach.",
+      "url": "./#coaches",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ]
+}

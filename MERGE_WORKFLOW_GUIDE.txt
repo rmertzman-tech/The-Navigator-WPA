@@ -1,0 +1,56 @@
+Navigator JSON Merge Import — Phone/Laptop Workflow
+
+Purpose
+-------
+Use Merge JSON when you want to add new records from one device to another without replacing the existing memory on the receiving device.
+
+Recommended pattern
+-------------------
+Laptop = long-term memory vault.
+Phone = daily capture and Pulse device.
+
+Phone to laptop workflow
+------------------------
+1. On the phone, open Navigator PWA.
+2. Use Pulse, Twin, Moves, or Coaches normally.
+3. Go to Memory & Backup.
+4. Export JSON.
+5. Move the JSON file to the laptop.
+6. On the laptop, open Navigator PWA.
+7. Go to Memory & Backup.
+8. Choose Merge JSON from Device.
+9. Select the phone JSON file.
+10. Review the preview.
+11. Confirm Merge.
+12. Export a fresh laptop JSON backup.
+
+Restore vs Merge
+----------------
+Restore JSON replaces the current browser memory with the selected backup.
+Merge JSON adds new records from another device and tries to skip duplicates.
+
+What is merged
+--------------
+- Conversation turns
+- Twin Journal entries
+- Document Capsules
+- Field Scans
+- Move Cards
+- pending Move drafts
+- Coach Notes
+- Daily Pulse readings
+- questions and coverage signals
+
+What is preserved locally by default
+------------------------------------
+- backend settings
+- local PRF profile, unless none exists locally
+- local Context Assembly, unless empty
+- local Current Move, unless none is selected
+- local Current Move Plan, unless none exists
+
+Safety
+------
+Before every confirmed merge, Navigator stores a local pre-merge backup. Use Download Pre-Merge Backup if you need to retrieve it.
+
+This is not encrypted cloud sync. Treat exported JSON files as private journal files.

@@ -1,0 +1,23 @@
+Navigator v3.4.1 — Capability Engine Coach EBB Patch Test Guide
+
+Suggested tests:
+
+1. Open Applications & Coaches.
+2. Open Capability Engine Coach.
+3. Confirm the EBB Capability Practice + Situation Mapper Prep panel appears.
+4. Select Boisjoly / Challenger from the EBB case connector.
+5. Confirm the main prompt box is populated and Three Freedoms scores change.
+6. Edit the status-map claim and classification.
+7. Change one freedom score and confirm the contextual continuation question updates.
+8. Click Preview Situation Mapper Input. Confirm valid JSON appears.
+9. Click Append to Prompt and confirm the JSON is appended to the Coach input.
+10. Click Build Local Coach Note. Confirm the output includes: case connector, status map, freedom scores, lowest freedom, Navigator action options, and Situation Mapper input.
+11. Save the Coach Note. Confirm it appears in Saved Coach Notes.
+12. Click Ask Twin About Draft or Ask Twin on the saved note and confirm the Twin receives the context.
+13. Export JSON, reload, restore JSON, and confirm the saved Coach Note persists.
+
+Optional EBB template test:
+1. Open EBB Chapter Coach Template.
+2. Confirm the same EBB panel appears.
+3. Select Maathai / Green Belt Movement.
+4. Build Local Coach Note and confirm the Situation Mapper Starter appears.

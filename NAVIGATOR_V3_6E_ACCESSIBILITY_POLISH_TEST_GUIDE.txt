@@ -1,0 +1,24 @@
+Navigator v3.6E — Visual Polish and Accessibility Pass Test Guide
+
+Core functionality smoke test
+1. Load the app on desktop and phone. Confirm Home, Start Here, Pulse, Twin, Threads, Memory, Field Map, Moves, Coaches, and Help open.
+2. Complete a Pulse. Confirm values save and no console errors appear.
+3. Send a Twin message. Confirm the Twin responds normally.
+4. Open Student Output from Memory/Home and generate a reflection.
+5. Export JSON. Import/merge a JSON backup if desired.
+
+Visual/mobile test
+1. On phone, confirm buttons are large enough to tap comfortably.
+2. Confirm the workspace navigation wraps cleanly and is not cramped.
+3. Confirm text is readable without zooming.
+4. Confirm the app still feels visually calm rather than cluttered.
+
+Keyboard and screen-reader-oriented test
+1. Press Tab from the top of the page. Confirm the Skip to main content link appears.
+2. Use Tab/Shift+Tab through the workspace buttons and major controls. Confirm the focus ring is visible.
+3. Activate controls with Enter/Space, not only mouse/touch.
+4. Use browser/OS screen reader quick checks, especially VoiceOver on iPhone/Mac or NVDA on Windows. Confirm text fields and file controls have meaningful names.
+5. Open different workspaces and confirm the screen reader announces the workspace change.
+
+Accessibility status
+This build improves accessibility substantially, but it is not a formal WCAG/Section 508 certification. Before institutional deployment, run automated tools such as axe or Lighthouse, then conduct manual keyboard and screen-reader testing with actual users.

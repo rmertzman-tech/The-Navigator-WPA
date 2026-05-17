@@ -1,0 +1,5433 @@
+
+(function(){
+  'use strict';
+
+  const ENABLE_PWA = true; // v3.6C PWA build: cache shell only, never backend AI calls.
+  const DEFAULT_BACKEND = 'https://ucp-backend-4dig.onrender.com/api/claude-proxy';
+  const APP_VERSION = 'Navigator v3.6C — Guided First Session Flow';
+
+  const KEYS = {
+    chat: 'navigator_twin_v2_chat',
+    journal: 'navigator_twin_v2_journal',
+    coverage: 'navigator_twin_v2_coverage',
+    questions: 'navigator_twin_v2_questions',
+    settings: 'navigator_twin_v2_settings',
+    mode: 'navigator_twin_v2_mode',
+    lastSaved: 'navigator_twin_v2_last_saved',
+    capsules: 'navigator_twin_v2_document_capsules',
+    pendingCapsule: 'navigator_twin_v2_pending_capsule',
+    fieldScans: 'navigator_twin_v2_field_scans',
+    contextAssembly: 'navigator_twin_v2_context_assembly',
+    moveCards: 'navigator_twin_v2_move_cards',
+    pendingMoveCards: 'navigator_twin_v2_pending_move_cards',
+    currentMoveId: 'navigator_twin_v2_current_move_id',
+    moveCompareSelection: 'navigator_twin_v2_move_compare_selection',
+    moveComparisonLens: 'navigator_twin_v2_move_comparison_lens',
+    currentMovePlan: 'navigator_twin_v2_current_move_plan',
+    prf22Profile: 'navigator_twin_v2_prf22_profile',
+    coachNotes: 'navigator_twin_v3_coach_notes',
+    coherencePulse: 'navigator_twin_v3_coherence_pulse',
+    activeCoach: 'navigator_twin_v3_active_coach',
+    twinStance: 'navigator_twin_v3_2_twin_stance',
+    livingThreads: 'navigator_twin_v3_3_living_threads',
+    capabilityLessons: 'navigator_twin_v3_5_capability_lessons',
+    uiPanels: 'navigator_twin_v2_ui_panels',
+    welcomeDismissed: 'navigator_twin_v2_welcome_dismissed',
+    workspace: 'navigator_twin_v2_active_workspace',
+    preMergeBackup: 'navigator_twin_v3_premerge_backup',
+    firstSession: 'navigator_twin_v3_6c_first_session'
+  };
+
+  const DIMENSIONS = [
+    { key:'agency', label:'Agency', prompt:'choice, authorship, action, courage, power, voice' },
+    { key:'beauty', label:'Beauty/Awe', prompt:'joy, wonder, what moves them, what feels alive' },
+    { key:'context', label:'Context', prompt:'family, childhood, place, background, conditions, history' },
+    { key:'dynamism', label:'Dynamism', prompt:'change, stuckness, becoming, transition, movement' },
+    { key:'information', label:'Information', prompt:'learning, patterns, attention, signal, interpretation' },
+    { key:'evidence', label:'Evidence', prompt:'testing beliefs, changing mind, proof, reality checks' },
+    { key:'meaning', label:'Meaning', prompt:'purpose, work, vocation, story, future, legacy' },
+    { key:'ethics', label:'Ethics', prompt:'integrity, obligation, fairness, harm, refusal, right action' }
+  ];
+
+  const TWIN_STANCES = [
+    { key:'auto', label:'Auto', prompt:'choose the most fitting stance from witness, memory keeper, Pulse interpreter, move companion, Beauty/Awe inviter, gentle challenger, co-designer, or philosophy/science explorer' },
+    { key:'listen', label:'Listen with me', prompt:'be a steady witness; reflect only what is needed and do not rush to advice' },
+    { key:'understand', label:'Help me understand', prompt:'help clarify patterns, meanings, assumptions, and context without over-explaining' },
+    { key:'pulse', label:'Today’s Pulse', prompt:'interpret today’s Pulse and recent trends gently; connect low signals to small agency-preserving moves' },
+    { key:'current_move', label:'Current Move follow-up', prompt:'return to the active Current Move or plan; ask whether it is developing, blocked, complete, or ready for revision' },
+    { key:'gentle_challenge', label:'Gentle challenge', prompt:'respect the user while testing blind spots, dark coherence, avoidance, or over-compliance' },
+    { key:'beauty_awe', label:'Beauty/Awe', prompt:'help the user notice beauty, awe, meaning, humor, sacredness, creativity, gratitude, or future-pull' },
+    { key:'fear_wall', label:'Fear or blocked agency', prompt:'explore fear as a possible boundary, warning, inherited wall, prediction, or threshold; seek small reversible experiments' },
+    { key:'philosophy_science', label:'Philosophy/science explorer', prompt:'connect the user’s lived concern to useful philosophical, scientific, historical, or ethical ideas without turning the response into a lecture' }
+  ];
+
+
+
+
+  const LIVING_THREAD_TYPES = [
+    { key:'practice', label:'Practice Thread', desc:'Movement, writing, prayer, reading, sleep, music, craft, or another practice that helps you remain coherent.' },
+    { key:'beauty_awe', label:'Beauty/Awe Thread', desc:'Nature, art, sacredness, gratitude, humor, wonder, creativity, or contact with what makes life larger than pressure.' },
+    { key:'fear_wall', label:'Fear Wall Thread', desc:'A fear, avoided action, blocked agency, shame point, risk, or threshold that may need careful, reversible approach.' },
+    { key:'inquiry', label:'Inquiry Thread', desc:'A philosophical, scientific, research, learning, or meaning-making question the Twin should help keep alive.' },
+    { key:'relationship', label:'Relationship Thread', desc:'A bond, repair, support, family issue, friendship, professional trust, or BioBond that matters to coherence.' },
+    { key:'career_identity', label:'Career / Identity Thread', desc:'Vocation, professional integrity, boundaries, public voice, legacy, role conflict, or identity protection.' }
+  ];
+
+  function getLivingThreadType(key){
+    return LIVING_THREAD_TYPES.find(t => t.key === key) || LIVING_THREAD_TYPES[0];
+  }
+
+
+  const COHERENCE_PULSE_DOMAINS = [
+    { key:'physicalEnergy', label:'Physical Energy', short:'Energy', abc:'Agency', desc:'How much physical and mental energy is available today?', question:'How much energy do I have today?' },
+    { key:'temporalHorizon', label:'Temporal Horizon', short:'Horizon', abc:'Dynamism', desc:'Can you see beyond the pressure of today?', question:'Can I see beyond the pressure of today?' },
+    { key:'relationalCoherence', label:'Relational Coherence', short:'Connection', abc:'Context', desc:'Do you feel connected to people, places, or practices that help you stay coherent?', question:'Do I feel connected to people who matter?' },
+    { key:'structuralClarity', label:'Structural Clarity', short:'Clarity', abc:'Context', desc:'Does your situation make enough sense to navigate it?', question:'Does my situation make sense right now?' },
+    { key:'identityIntegrity', label:'Identity Integrity', short:'Identity', abc:'Agency', desc:'Do you feel like yourself under the demands of the day?', question:'Do I feel like myself today?' },
+    { key:'recoveryAccess', label:'Recovery Access', short:'Recovery', abc:'Dynamism', desc:'Do you have space to rest, repair, or reset between demands?', question:'Do I have space to rest, repair, or reset?' },
+    { key:'beautyAweMeaning', label:'Beauty / Awe / Meaning', short:'Beauty/Awe', abc:'Beauty/Awe', desc:'Are you connected to anything beautiful, meaningful, sacred, inspiring, humorous, creative, or larger than the pressure field?', question:'Do I feel connected to anything beautiful, meaningful, sacred, inspiring, or larger than the pressure field?' }
+  ];
+
+
+  const PULSE_SCORE_ANCHORS = {
+    physicalEnergy: [
+      'I feel physically depleted or shut down. Even basic action feels hard.',
+      'I can function only at a minimal level. I feel drained.',
+      'I have some energy, but I tire quickly or feel heavy.',
+      'I can do ordinary tasks, but I need to pace myself.',
+      'I feel reasonably energized and capable.',
+      'I feel strong, alert, and physically ready for the day.'
+    ],
+    temporalHorizon: [
+      'I can only think about surviving the immediate moment.',
+      'The future feels closed, threatening, or impossible to plan for.',
+      'I can see a little beyond today, but pressure dominates.',
+      'I can imagine the next few steps, though not clearly.',
+      'I can connect today’s choices to future goals.',
+      'I have a strong sense of direction, possibility, and future pull.'
+    ],
+    relationalCoherence: [
+      'I feel alone, cut off, or unable to reach anyone.',
+      'I know people exist, but I do not feel supported by them today.',
+      'Some connection is present, but it feels weak or uncertain.',
+      'I have at least one usable connection or support.',
+      'I feel meaningfully connected and not alone.',
+      'I feel strongly held, supported, trusted, or bonded.'
+    ],
+    structuralClarity: [
+      'Everything feels confusing, chaotic, or impossible to understand.',
+      'I feel lost about what is happening or what is expected.',
+      'I understand parts of the situation, but key pieces are unclear.',
+      'I have a workable picture, even if some things remain uncertain.',
+      'I mostly understand the situation, pressures, and choices.',
+      'The field feels clear: I can see what matters, what is happening, and what options exist.'
+    ],
+    identityIntegrity: [
+      'I feel disconnected from myself or like I am only performing or surviving.',
+      'I barely feel like myself; I am acting mostly from pressure.',
+      'Some part of me is present, but I feel compromised or fragmented.',
+      'I feel partly myself, though under strain.',
+      'I mostly feel aligned with who I am and what matters to me.',
+      'I feel strongly like myself: clear, grounded, and internally aligned.'
+    ],
+    recoveryAccess: [
+      'I have no felt access to rest or repair. There is no room.',
+      'Rest feels almost impossible or unsafe.',
+      'I may have small moments of recovery, but they are fragile.',
+      'I have some realistic chance to reset if I choose carefully.',
+      'I have meaningful access to rest, repair, or support.',
+      'Recovery is clearly available and protected today.'
+    ],
+    beautyAweMeaning: [
+      'Life feels flat, closed, meaningless, or reduced to pressure.',
+      'I can barely access beauty, awe, gratitude, humor, or meaning.',
+      'I remember that meaning exists, but I do not feel much contact with it.',
+      'I have some connection to beauty, meaning, faith, creativity, nature, love, humor, or purpose.',
+      'I feel meaningfully connected to something larger than today’s pressure.',
+      'Beauty, awe, gratitude, sacredness, creativity, or purpose feels vivid and sustaining.'
+    ]
+  };
+
+  const ABCD_PULSE_THOUGHTS = {
+    physicalEnergy: 'Agency does not always begin by doing more. Sometimes it begins by preserving the body and attention that make action possible.',
+    temporalHorizon: 'Dynamism can start with one reversible step. You do not need the whole path today; you need one move that keeps possibility open.',
+    relationalCoherence: 'Context is not just background. One BioBond — a person, practice, place, or memory of belonging — can help agency remain alive under pressure.',
+    structuralClarity: 'When the field is confusing, pause before blaming yourself. Ask what the environment rewards, punishes, hides, or makes costly.',
+    identityIntegrity: 'Agency includes returning to the line you do not want to cross. Feeling unlike yourself is a signal worth respecting, not a defect to hide.',
+    recoveryAccess: 'Dynamism requires recovery. Living systems do not grow by constant strain; they need rhythm, repair, and time to reassemble.',
+    beautyAweMeaning: 'Beauty is not decoration. It can be the signal that life is still larger than the pressure field.'
+  };
+
+  const FIELD_TYPES = [
+    { key:'general_life', label:'General Life Field', priority:1 },
+    { key:'school_learning', label:'School / Learning Field', priority:2 },
+    { key:'work_institution', label:'Work / Institution Field', priority:2 },
+    { key:'family_relationship', label:'Family / Relationship Field', priority:2 },
+    { key:'financial_survival', label:'Financial / Survival Field', priority:1 },
+    { key:'health_energy', label:'Health / Energy Field', priority:1 },
+    { key:'research_creative', label:'Research / Creative Field', priority:2 },
+    { key:'community_civic', label:'Community / Civic Field', priority:2 },
+    { key:'ai_tool_use', label:'AI / Tool-Use Field', priority:3 },
+    { key:'custom', label:'Custom Field', priority:4 }
+  ];
+
+  function getFieldTypeLabel(key){
+    const found = FIELD_TYPES.find(t => t.key === key);
+    return found ? found.label : 'Custom Field';
+  }
+
+  const FALLBACK_QUESTIONS = {
+    agency: [
+      'When do I seem most able to choose rather than just react?',
+      'What kind of situation makes me feel most like an author of my own life?',
+      'Where do I tend to give away my own agency before I notice?'
+    ],
+    beauty: [
+      'What kind of moment makes me feel unexpectedly alive or moved?',
+      'What do I return to simply because it gives me joy or wonder?',
+      'Where does time pass differently for me?'
+    ],
+    context: [
+      'What shaped me before I knew I was being shaped?',
+      'What part of my background still quietly influences what feels possible?',
+      'Who or what taught me how to read the world?'
+    ],
+    dynamism: [
+      'What is changing in me right now, even if I cannot fully name it yet?',
+      'Where do I feel stuck, and what small movement still seems possible?',
+      'What part of me is becoming different from who I used to be?'
+    ],
+    information: [
+      'What signal have I been receiving but not yet integrating?',
+      'What pattern do I notice before other people seem to notice it?',
+      'What kind of information do I trust quickly, and what do I resist?'
+    ],
+    evidence: [
+      'What would actually make me change my mind about something important?',
+      'How do I know when I am being honest with reality rather than protecting a story?',
+      'What assumption in my life would I test if I were being fully empirical?'
+    ],
+    meaning: [
+      'What would make the next five years feel worthwhile rather than merely successful?',
+      'What kind of work or contribution would make me feel that my life is connected to something real?',
+      'What do I seem to need my effort to mean?'
+    ],
+    ethics: [
+      'What do I seem unwilling to betray, even under pressure?',
+      'When have I cared about doing the right thing even when it cost something?',
+      'What line would I hope I could recognize before crossing it?'
+    ]
+  };
+
+  window.addEventListener('error', function(event){
+    showDebug('ERROR: ' + event.message + '\n' + (event.filename || '') + ':' + (event.lineno || '') + ':' + (event.colno || '') + '\n' + (event.error && event.error.stack ? event.error.stack : ''));
+  });
+
+  window.addEventListener('unhandledrejection', function(event){
+    const reason = event.reason;
+    showDebug('UNHANDLED PROMISE REJECTION:\n' + (reason && reason.stack ? reason.stack : String(reason)));
+  });
+
+  function showDebug(text){
+    console.warn(text);
+    const box = document.getElementById('debug-box');
+    if(box){ box.style.display = 'block'; box.textContent = text; }
+  }
+
+  function uid(prefix){
+    return prefix + '_' + Math.random().toString(36).slice(2, 9) + '_' + Date.now().toString(36);
+  }
+
+  function safeParse(raw, fallback){
+    try { return JSON.parse(raw); } catch(e) { return fallback; }
+  }
+
+  function getStored(key, fallback){
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? safeParse(raw, fallback) : fallback;
+    } catch(e) { return fallback; }
+  }
+
+  function setStored(key, value){
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      if(key !== KEYS.lastSaved){
+        localStorage.setItem(KEYS.lastSaved, new Date().toISOString());
+        updateSaveStatus();
+        try { renderWorkspaceDashboard(); } catch(e) {}
+        try { renderStartHere(); } catch(e) {}
+      }
+    } catch(e) { showDebug('Storage error: ' + e.message); }
+  }
+
+  function updateSaveStatus(){
+    const label = document.getElementById('save-label');
+    if(!label) return;
+    let raw = '';
+    try { raw = localStorage.getItem(KEYS.lastSaved) || ''; } catch(e) {}
+    if(!raw){ label.textContent = 'Saved locally'; return; }
+    const d = new Date(raw);
+    if(isNaN(d.getTime())){ label.textContent = 'Saved locally'; return; }
+    label.textContent = 'Saved locally ' + d.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' });
+  }
+
+  function getSettings(){
+    return getStored(KEYS.settings, { backendUrl: DEFAULT_BACKEND });
+  }
+
+  function saveBackendUrl(value){
+    const settings = getSettings();
+    settings.backendUrl = (value || DEFAULT_BACKEND).trim();
+    setStored(KEYS.settings, settings);
+    setBackendStatus('wait', 'Backend not tested');
+  }
+  window.saveBackendUrl = saveBackendUrl;
+
+  function getChat(){ return getStored(KEYS.chat, []); }
+  function setChat(chat){ setStored(KEYS.chat, chat); }
+  function getJournal(){ return getStored(KEYS.journal, []); }
+  function setJournal(journal){ setStored(KEYS.journal, journal); }
+  function getQuestions(){ return getStored(KEYS.questions, []); }
+  function setQuestions(qs){ setStored(KEYS.questions, qs.slice(-60)); }
+  function getCapsules(){ return getStored(KEYS.capsules, []); }
+  function setCapsules(capsules){ setStored(KEYS.capsules, capsules.slice(-30)); }
+  function getPendingCapsule(){ return getStored(KEYS.pendingCapsule, null); }
+  function getFieldScans(){ return getStored(KEYS.fieldScans, []); }
+  function setFieldScans(scans){ setStored(KEYS.fieldScans, scans.slice(-40)); }
+  function getContextAssembly(){ return getStored(KEYS.contextAssembly, { text:'', updatedAt:'' }); }
+  function setContextAssembly(value){ setStored(KEYS.contextAssembly, Object.assign({ text:'', updatedAt:new Date().toISOString() }, value || {})); }
+  function getMoveCards(){ return getStored(KEYS.moveCards, []); }
+  function setMoveCards(cards){ setStored(KEYS.moveCards, Array.isArray(cards) ? cards.slice(-80) : []); }
+  function getPendingMoveCards(){ return getStored(KEYS.pendingMoveCards, []); }
+  function setPendingMoveCards(cards){ setStored(KEYS.pendingMoveCards, Array.isArray(cards) ? cards.slice(0, 8) : []); }
+  function getCurrentMoveId(){ try { return localStorage.getItem(KEYS.currentMoveId) || ''; } catch(e) { return ''; } }
+  function setCurrentMoveId(id){ try { if(id) localStorage.setItem(KEYS.currentMoveId, id); else localStorage.removeItem(KEYS.currentMoveId); localStorage.setItem(KEYS.lastSaved, new Date().toISOString()); updateSaveStatus(); } catch(e) {} }
+  function getMoveCompareSelection(){ return getStored(KEYS.moveCompareSelection, []); }
+  function setMoveCompareSelection(ids){ setStored(KEYS.moveCompareSelection, Array.isArray(ids) ? ids.slice(0, 4) : []); }
+  function getMoveComparisonLens(){ try { return localStorage.getItem(KEYS.moveComparisonLens) || 'balanced'; } catch(e) { return 'balanced'; } }
+  function setMoveComparisonLens(value){ try { localStorage.setItem(KEYS.moveComparisonLens, value || 'balanced'); localStorage.setItem(KEYS.lastSaved, new Date().toISOString()); updateSaveStatus(); } catch(e) {} }
+  function getCurrentMovePlan(){ return getStored(KEYS.currentMovePlan, null); }
+  function setCurrentMovePlan(plan){ if(plan) setStored(KEYS.currentMovePlan, plan); else { try { localStorage.removeItem(KEYS.currentMovePlan); localStorage.setItem(KEYS.lastSaved, new Date().toISOString()); updateSaveStatus(); } catch(e) {} } }
+
+  function getPrf22Profile(){ return getStored(KEYS.prf22Profile, null); }
+  function setPrf22Profile(profile){ if(profile) setStored(KEYS.prf22Profile, profile); else { try { localStorage.removeItem(KEYS.prf22Profile); localStorage.setItem(KEYS.lastSaved, new Date().toISOString()); updateSaveStatus(); } catch(e) {} } }
+
+
+  function getCoachNotes(){ return getStored(KEYS.coachNotes, []); }
+  function setCoachNotes(notes){ setStored(KEYS.coachNotes, Array.isArray(notes) ? notes.slice(-80) : []); }
+  function getCoherencePulseHistory(){ return getStored(KEYS.coherencePulse, []); }
+  function setCoherencePulseHistory(items){ setStored(KEYS.coherencePulse, Array.isArray(items) ? items.slice(-120) : []); }
+  function getLivingThreads(){ return getStored(KEYS.livingThreads, []); }
+  function setLivingThreads(items){ setStored(KEYS.livingThreads, Array.isArray(items) ? items.slice(-80) : []); }
+  function defaultCapabilityLessonProgress(){ return { completed:{}, reflections:{}, updatedAt:'' }; }
+  function getCapabilityLessonProgress(){
+    const raw = getStored(KEYS.capabilityLessons, defaultCapabilityLessonProgress());
+    return normalizeCapabilityLessonProgress(raw);
+  }
+  function setCapabilityLessonProgress(progress){
+    setStored(KEYS.capabilityLessons, normalizeCapabilityLessonProgress(progress));
+  }
+  function getActiveCoachId(){ try { return localStorage.getItem(KEYS.activeCoach) || 'ethical-reasoning'; } catch(e) { return 'ethical-reasoning'; } }
+  function setActiveCoachId(id){ try { localStorage.setItem(KEYS.activeCoach, id || 'ethical-reasoning'); } catch(e) {} }
+  function getTwinStance(){ try { return localStorage.getItem(KEYS.twinStance) || 'auto'; } catch(e) { return 'auto'; } }
+  function getTwinStanceDefinition(key){ return TWIN_STANCES.find(s => s.key === key) || TWIN_STANCES[0]; }
+  function setTwinStance(value){
+    const stance = getTwinStanceDefinition(value).key;
+    try { localStorage.setItem(KEYS.twinStance, stance); localStorage.setItem(KEYS.lastSaved, new Date().toISOString()); updateSaveStatus(); } catch(e) {}
+    renderTwinCoLivingControls();
+  }
+  window.setTwinStance = setTwinStance;
+  function setPendingCapsule(capsule){ setStored(KEYS.pendingCapsule, capsule); }
+  function clearPendingCapsule(){ try { localStorage.removeItem(KEYS.pendingCapsule); } catch(e) {} }
+  function getCoverage(){
+    const base = {};
+    DIMENSIONS.forEach(d => { base[d.key] = 0; });
+    return Object.assign(base, getStored(KEYS.coverage, base));
+  }
+  function setCoverage(cov){ setStored(KEYS.coverage, cov); }
+
+  function getMode(){
+    try { return localStorage.getItem(KEYS.mode) || 'twin_asks'; } catch(e) { return 'twin_asks'; }
+  }
+
+  function getUiPanels(){
+    return Object.assign({ help:false, journal:false, capsules:false, fieldScans:false, moveCards:false }, getStored(KEYS.uiPanels, {}));
+  }
+
+  function setUiPanels(panels){
+    setStored(KEYS.uiPanels, panels);
+  }
+
+  function isPanelOpen(name){
+    const panels = getUiPanels();
+    if(name === 'capsules' && getPendingCapsule()) return true;
+    return !!panels[name];
+  }
+
+  function setPanelOpen(name, open){
+    const panels = getUiPanels();
+    panels[name] = !!open;
+    setUiPanels(panels);
+  }
+
+  function togglePanel(name){
+    const next = !isPanelOpen(name);
+    setPanelOpen(name, next);
+    applyPanelStates();
+  }
+  window.togglePanel = togglePanel;
+
+  function truncateText(text, limit){
+    const t = String(text || '').replace(/\s+/g, ' ').trim();
+    if(t.length <= limit) return t;
+    return t.slice(0, Math.max(0, limit - 1)).trim() + '…';
+  }
+
+  function setPanelSummary(id, text){
+    const el = document.getElementById(id);
+    if(el) el.textContent = text || '';
+  }
+
+  function updatePanelSummaries(){
+    const journal = getJournal();
+    const capsules = getCapsules();
+    const scans = getFieldScans();
+    const pending = getPendingCapsule();
+    const moves = getMoveCards();
+    const pendingMoves = getPendingMoveCards();
+
+    setPanelSummary('summary-help', 'Quick Start · feature explanations · use cases · plain-language glossary');
+
+    const latestJournal = journal.length ? journal[journal.length - 1].text : '';
+    setPanelSummary('summary-journal', journal.length
+      ? journal.length + ' entr' + (journal.length === 1 ? 'y' : 'ies') + ' · Latest: “' + truncateText(latestJournal, 92) + '”'
+      : 'No journal entries yet. Expand to view or edit journal entries.');
+
+    const latestCapsule = capsules.length ? (capsules[capsules.length - 1].title || capsules[capsules.length - 1].documentKind || 'Saved capsule') : '';
+    const capsuleBase = capsules.length
+      ? capsules.length + ' saved capsule' + (capsules.length === 1 ? '' : 's') + ' · Latest: ' + truncateText(latestCapsule, 82)
+      : 'No saved capsules yet. Expand to upload a document.';
+    setPanelSummary('summary-capsules', pending
+      ? 'Pending capsule draft waiting for review. Expand to save, edit, or discard it.'
+      : capsuleBase);
+
+    const latestScan = scans.length ? scans[scans.length - 1] : null;
+    setPanelSummary('summary-fieldScans', latestScan
+      ? scans.length + ' saved scan' + (scans.length === 1 ? '' : 's') + ' · Latest: ' + truncateText(latestScan.title || latestScan.environment || 'Field Scan', 58) + ' · ' + (latestScan.riskLevel || 'risk unknown')
+      : 'No saved Field Scans yet. Create one above, then save it here.');
+
+    const latestMove = moves.length ? moves[moves.length - 1] : null;
+    setPanelSummary('summary-moveCards', pendingMoves.length
+      ? pendingMoves.length + ' draft Move Card' + (pendingMoves.length === 1 ? '' : 's') + ' waiting for review.'
+      : latestMove
+        ? moves.length + ' saved Move Card' + (moves.length === 1 ? '' : 's') + ' · Latest: ' + truncateText(latestMove.title || 'Agency-preserving move', 64)
+        : 'No Move Cards yet. Choose a saved Field Scan and generate options.');
+  }
+
+  function applyPanelStates(){
+    updatePanelSummaries();
+    ['help','journal','capsules','fieldScans','moveCards'].forEach(name => {
+      const open = isPanelOpen(name);
+      const body = document.getElementById('panel-body-' + name);
+      const toggle = document.getElementById('toggle-' + name);
+      if(body) body.classList.toggle('closed', !open);
+      if(toggle) toggle.textContent = open ? 'Collapse' : 'Expand';
+      if(toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
+
+
+  function deriveTwinMaturity(){
+    const chatCount = getChat().filter(m => m.role !== 'system').length;
+    const journalCount = getJournal().length;
+    const pulseCount = getCoherencePulseHistory().length;
+    const fieldCount = getFieldScans().length;
+    const moveCount = getMoveCards().length;
+    const hasCurrent = !!getCurrentMoveId() || !!getCurrentMovePlan();
+    const hasPrf = !!getPrf22Profile();
+    const threadCount = getLivingThreads().filter(t => t.status === 'active').length;
+    const score = Math.min(6, Math.floor(chatCount / 6)) + journalCount + Math.min(4, pulseCount) + Math.min(3, fieldCount) + Math.min(2, moveCount) + Math.min(3, threadCount) + (hasCurrent ? 2 : 0) + (hasPrf ? 1 : 0);
+    if(score < 5) return { key:'discovery', name:'Discovery', text:'The Twin is still learning first patterns and should ask carefully.' };
+    if(score < 14) return { key:'pattern', name:'Pattern Recognition', text:'The Twin can begin noticing repeated themes and tensions.' };
+    if(score < 24) return { key:'co_living', name:'Co-Living', text:'The Twin can follow daily life, Pulse signals, fields, plans, and concerns across time.' };
+    return { key:'co_constructor', name:'Co-Constructor', text:'The Twin can help design small causal sequences while protecting agency, Beauty/Awe, and future openness.' };
+  }
+
+  function getLatestPulse(){
+    const items = getCoherencePulseHistory();
+    return items.length ? items[items.length - 1] : null;
+  }
+
+  function buildTwinContinuitySignals(){
+    const signals = [];
+    const pulse = getLatestPulse();
+    if(pulse){
+      const low = getLowestPulseDomain(pulse.scores || {});
+      signals.push({ label:'Latest Pulse', text:(pulse.dateLabel || 'recent') + ': average ' + (Number(pulse.avg || 0).toFixed(1)) + '; lowest signal: ' + low.label + '.' });
+      if(low.key === 'beautyAweMeaning') signals.push({ label:'Beauty/Awe', text:'Beauty/Awe was the lowest recent signal; the Twin should gently reopen contact with meaning, wonder, humor, creativity, or future-pull.' });
+      if(low.key === 'recoveryAccess' || low.key === 'physicalEnergy') signals.push({ label:'Capacity caution', text:'Recent capacity is low; the Twin should prefer small, reversible, recovery-preserving moves.' });
+      if(low.key === 'identityIntegrity') signals.push({ label:'Identity protection', text:'Identity Integrity is low; the Twin should ask what must not be sacrificed.' });
+    }
+    const current = getMoveById(getCurrentMoveId()) || null;
+    const plan = getCurrentMovePlan();
+    if(current) signals.push({ label:'Current Move', text:current.title + ' — first action: ' + (current.firstAction || 'not specified') });
+    if(plan) signals.push({ label:'Current Move Plan', text:(plan.firstSmallAction || plan.whyNow || plan.moveTitle || 'A plan is active') + ' | status: ' + (plan.status || 'draft') });
+    const fieldScans = getFieldScans();
+    if(fieldScans.length){
+      const recent = fieldScans[fieldScans.length - 1];
+      signals.push({ label:'Recent Field', text:(recent.title || recent.environment || 'Field Scan') + ' | risk: ' + (recent.riskLevel || 'unknown') + '; suppression gap: ' + (recent.suppressionGap || 0) });
+    }
+    const activeThreads = getLivingThreads().filter(t => t.status === 'active');
+    if(activeThreads.length){
+      const t = activeThreads[activeThreads.length - 1];
+      signals.push({ label:'Living Thread', text:(t.title || 'Thread') + ' | ' + getLivingThreadType(t.type).label + ' | next contact: ' + (t.nextContact || 'not named yet') });
+    }
+    const prf = getPrf22Profile();
+    if(prf) signals.push({ label:'PRF baseline', text:'A PRF-22 profile is imported; use it as a revisable perception baseline, not a verdict.' });
+    const notes = getCoachNotes();
+    if(notes.length){
+      const n = notes[notes.length - 1];
+      signals.push({ label:'Recent Coach Note', text:(n.title || n.coachTitle || 'Coach note') + ': ' + String(n.summary || '').slice(0, 120) });
+    }
+    if(!signals.length) signals.push({ label:'Starting point', text:'No continuity signals yet. The Twin should stay in discovery mode and ask one concrete question.' });
+    return signals.slice(0, 9);
+  }
+
+  function renderTwinCoLivingControls(){
+    const select = document.getElementById('twin-stance');
+    if(select) select.value = getTwinStance();
+    const stance = getTwinStanceDefinition(getTwinStance());
+    const help = document.getElementById('twin-stance-help');
+    if(help) help.textContent = stance.label + ': ' + stance.prompt + '.';
+    const maturity = deriveTwinMaturity();
+    const name = document.getElementById('twin-maturity-name');
+    const text = document.getElementById('twin-maturity-text');
+    if(name) name.textContent = maturity.name;
+    if(text) text.textContent = maturity.text;
+    const box = document.getElementById('co-living-signals');
+    if(box){
+      const signals = buildTwinContinuitySignals();
+      box.innerHTML = signals.map(s => '<div class="signal-item"><strong>' + escapeHtml(s.label) + ':</strong> ' + escapeHtml(s.text) + '</div>').join('')
+        + '<div class="stance-chip-row"><span class="stance-chip">' + escapeHtml(maturity.name) + '</span><span class="stance-chip">' + escapeHtml(stance.label) + '</span></div>';
+    }
+  }
+
+  function setTwinMode(mode){
+    try {
+      localStorage.setItem(KEYS.mode, mode);
+      localStorage.setItem(KEYS.lastSaved, new Date().toISOString());
+      updateSaveStatus();
+    } catch(e) {}
+    document.getElementById('mode-twin').classList.toggle('active', mode === 'twin_asks');
+    document.getElementById('mode-human').classList.toggle('active', mode === 'human_starts');
+    const input = document.getElementById('chat-input');
+    if(input){
+      input.placeholder = mode === 'twin_asks'
+        ? 'Reply to your Twin…'
+        : 'Begin by telling your Twin something it should know…';
+    }
+  }
+  window.setTwinMode = setTwinMode;
+
+  function getStage(journalCount){
+    if(journalCount <= 0) return { name:'Empty Twin', text:'Your Twin is waiting to learn its first pattern.' };
+    if(journalCount < 4) return { name:'Listening Twin', text:'It is beginning to gather fragments but should mostly listen.' };
+    if(journalCount < 8) return { name:'Pattern-Noticing Twin', text:'It can begin reflecting tentative patterns, without claiming certainty.' };
+    if(journalCount < 14) return { name:'Coherence-Building Twin', text:'It can begin connecting themes across time, values, memory, and action.' };
+    return { name:'Substantially Coherent Twin', text:'It can offer a provisional portrait while inviting revision and correction.' };
+  }
+
+  function leastCoveredKeys(limit){
+    const cov = getCoverage();
+    return DIMENSIONS
+      .map(d => ({ key:d.key, label:d.label, val: cov[d.key] || 0 }))
+      .sort((a,b) => a.val - b.val)
+      .slice(0, limit || 3);
+  }
+
+  function escapeHtml(s){
+    return String(s || '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[c]));
+  }
+
+  function escapeAttr(s){
+    return escapeHtml(s).replace(/`/g, '&#096;');
+  }
+
+
+
+  function normalizePathKey(value){
+    return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
+  function flattenPrfObject(obj, prefix, out, depth){
+    out = out || [];
+    if(depth > 7 || obj === null || obj === undefined) return out;
+    if(Array.isArray(obj)){
+      obj.forEach((v,i) => flattenPrfObject(v, prefix ? prefix + '.' + i : String(i), out, depth + 1));
+      return out;
+    }
+    if(typeof obj === 'object'){
+      Object.keys(obj).forEach(k => flattenPrfObject(obj[k], prefix ? prefix + '.' + k : k, out, depth + 1));
+      return out;
+    }
+    out.push({ path: prefix || '', key: normalizePathKey(prefix || ''), value: obj });
+    return out;
+  }
+
+  function normalizePrfScore(value){
+    if(value === null || value === undefined || value === '') return null;
+    let n = Number(value);
+    if(!isFinite(n)) return null;
+    if(n >= 0 && n <= 1) n = n * 100;
+    if(n < 0) n = 0;
+    if(n > 100) n = 100;
+    return Math.round(n);
+  }
+
+  function findPrfNumeric(flat, candidates){
+    const keys = candidates.map(normalizePathKey).filter(Boolean);
+    const numeric = flat.filter(e => typeof e.value === 'number' || (typeof e.value === 'string' && e.value.trim() !== '' && isFinite(Number(e.value))));
+    for(const k of keys){
+      const exact = numeric.find(e => e.key === k || e.key.endsWith(k));
+      if(exact) return normalizePrfScore(exact.value);
+    }
+    for(const k of keys){
+      const contained = numeric.find(e => e.key.includes(k));
+      if(contained) return normalizePrfScore(contained.value);
+    }
+    return null;
+  }
+
+  function findPrfString(flat, candidates){
+    const keys = candidates.map(normalizePathKey).filter(Boolean);
+    const strings = flat.filter(e => typeof e.value === 'string' && e.value.trim());
+    for(const k of keys){
+      const exact = strings.find(e => e.key === k || e.key.endsWith(k));
+      if(exact) return String(exact.value).trim().slice(0, 500);
+    }
+    for(const k of keys){
+      const contained = strings.find(e => e.key.includes(k));
+      if(contained) return String(contained.value).trim().slice(0, 500);
+    }
+    return '';
+  }
+
+  function compactPrfRaw(raw){
+    try {
+      const txt = JSON.stringify(raw);
+      if(txt.length > 60000) return { note:'Raw PRF-22 JSON was larger than 60 KB and was not stored in full.', sample: txt.slice(0, 4000) };
+      return raw;
+    } catch(e) { return null; }
+  }
+
+  function normalizeImportedPrf22Profile(data, opts){
+    if(!data || typeof data !== 'object') return null;
+    if(data.source === 'PRF-22' && data.profileType === 'E-Twin Profile'){
+      const profile = Object.assign({}, data);
+      profile.id = profile.id || uid('prf22');
+      profile.importedAt = profile.importedAt || new Date().toISOString();
+      profile.includeInTwin = profile.includeInTwin !== false;
+      profile.foundations = profile.foundations || {};
+      profile.foundationsRanked = Array.isArray(profile.foundationsRanked) ? profile.foundationsRanked : rankPrfFoundations(profile.foundations);
+      profile.summary = String(profile.summary || buildPrfSummary(profile)).slice(0, 1600);
+      return profile;
+    }
+    const flat = flattenPrfObject(data, '', [], 0);
+    const foundations = {
+      care: findPrfNumeric(flat, ['care','harmCare','careHarm','care_foundation','moralCare','care_harm']),
+      fairness: findPrfNumeric(flat, ['fairness','reciprocityFairness','fairnessReciprocity','fairness_foundation','moralFairness']),
+      loyalty: findPrfNumeric(flat, ['loyalty','ingroupLoyalty','loyaltyIngroup','loyalty_foundation','moralLoyalty']),
+      authority: findPrfNumeric(flat, ['authority','respectAuthority','authorityRespect','authority_foundation','moralAuthority']),
+      purity: findPrfNumeric(flat, ['purity','sanctityPurity','puritySanctity','purity_foundation','moralPurity'])
+    };
+    const reasoningStyle = {
+      logicalIntuitiveRatio: findPrfNumeric(flat, ['logicalIntuitiveRatio','logicIntuition','logical','analytic','reasoningLogic','reflectiveReasoning']),
+      idealismRelativism: findPrfNumeric(flat, ['idealismRelativism','idealism','relativism','ethicalIdealism','ethicalRelativism']),
+      styleLabel: findPrfString(flat, ['reasoningStyle','ethicalReasoningStyle','styleLabel','type','moralType'])
+    };
+    const atcf = {
+      identityStability: findPrfNumeric(flat, ['identityStability','identityCoherence','kernelStability','identityKernel','atcfIdentity']),
+      metacognitiveFlexibility: findPrfNumeric(flat, ['metacognitiveFlexibility','metacognition','flexibility','reflection','adaptiveFlexibility']),
+      stressResilience: findPrfNumeric(flat, ['stressResilience','resilience','atcfResilience','coherenceUnderStress','temporalCoherence'])
+    };
+    const trust = {
+      trustBaseline: findPrfNumeric(flat, ['trustBaseline','baselineTrust','trust']),
+      institutionalTrust: findPrfNumeric(flat, ['institutionalTrust','trustInstitutions','authorityTrust'])
+    };
+    const orientation = {
+      selfExpressionSurvival: findPrfNumeric(flat, ['selfExpressionSurvival','expressionSurvival','selfExpression','survivalOrientation','survival'])
+    };
+    const growthTarget = findPrfString(flat, ['growthTarget','developmentTarget','growth','recommendation','nextGrowth']) || '';
+    const version = findPrfString(flat, ['version','schemaVersion','prfVersion']) || (opts && opts.fromNavigatorBackup ? 'navigator-import' : 'unknown');
+    const profile = {
+      id: uid('prf22'),
+      source: 'PRF-22',
+      profileType: 'E-Twin Profile',
+      importedAt: new Date().toISOString(),
+      fileName: (opts && opts.fileName) || '',
+      version,
+      includeInTwin: true,
+      foundations,
+      foundationsRanked: rankPrfFoundations(foundations),
+      reasoningStyle,
+      atcf,
+      trust,
+      orientation,
+      growthTarget,
+      questionsForTwin: buildPrfQuestions({ foundations, reasoningStyle, atcf, trust, orientation, growthTarget }),
+      summary: '',
+      raw: compactPrfRaw(data)
+    };
+    profile.summary = buildPrfSummary(profile);
+    return profile;
+  }
+
+  function rankPrfFoundations(foundations){
+    const labels = { care:'Care / Harm', fairness:'Fairness / Reciprocity', loyalty:'Loyalty / Belonging', authority:'Authority / Legitimacy', purity:'Purity / Boundary' };
+    return Object.keys(labels).map(k => ({ key:k, label:labels[k], value: normalizePrfScore(foundations && foundations[k]) }))
+      .filter(x => x.value !== null)
+      .sort((a,b) => b.value - a.value);
+  }
+
+  function prfScoreText(v){ return v === null || v === undefined ? 'not detected' : String(v); }
+
+  function buildPrfQuestions(profile){
+    const ranked = rankPrfFoundations(profile.foundations || {});
+    const top = ranked[0] ? ranked[0].label : 'your strongest ethical pull';
+    const low = ranked.length ? ranked[ranked.length - 1].label : 'a less-emphasized foundation';
+    const qs = [
+      'Where did ' + top + ' become important in your life?',
+      'When does ' + top + ' help you stay coherent, and when might it over-focus your attention?',
+      'What should I be careful not to assume about ' + low + ' in your PRF?'
+    ];
+    if(profile.trust && profile.trust.institutionalTrust !== null && profile.trust.institutionalTrust !== undefined) qs.push('What kinds of institutions have earned trust for you, and which require verification?');
+    if(profile.atcf && profile.atcf.stressResilience !== null && profile.atcf.stressResilience !== undefined) qs.push('What kinds of pressure make it harder for you to remain yourself?');
+    return qs.slice(0, 5);
+  }
+
+  function buildPrfSummary(profile){
+    const ranked = profile.foundationsRanked || rankPrfFoundations(profile.foundations || {});
+    const top = ranked.slice(0, 2).map(x => x.label + ' (' + x.value + ')').join(' and ') || 'no foundation scores detected';
+    const low = ranked.length ? ranked[ranked.length - 1].label + ' (' + ranked[ranked.length - 1].value + ')' : 'no low foundation detected';
+    const style = profile.reasoningStyle && profile.reasoningStyle.styleLabel ? profile.reasoningStyle.styleLabel : 'reasoning style not explicitly labeled';
+    const trust = profile.trust ? 'baseline trust ' + prfScoreText(profile.trust.trustBaseline) + ', institutional trust ' + prfScoreText(profile.trust.institutionalTrust) : 'trust not detected';
+    const resilience = profile.atcf ? 'identity stability ' + prfScoreText(profile.atcf.identityStability) + ', metacognitive flexibility ' + prfScoreText(profile.atcf.metacognitiveFlexibility) + ', stress resilience ' + prfScoreText(profile.atcf.stressResilience) : 'ATCF indicators not detected';
+    const growth = profile.growthTarget ? ' Growth target: ' + profile.growthTarget : '';
+    return 'PRF-22 baseline: strongest recognized pulls are ' + top + '; lowest recognized foundation is ' + low + '. Reasoning style: ' + style + '. ATCF/coherence indicators: ' + resilience + '. Trust orientation: ' + trust + '.' + growth + ' Treat this as a starting map, not a verdict.';
+  }
+
+  function getTwinSafePrf22Summary(){
+    const p = getPrf22Profile();
+    if(!p) return { active:false, note:'No PRF-22 profile imported.' };
+    if(p.includeInTwin === false) return { active:false, note:'PRF-22 profile exists locally but is not included in Twin backend context.' };
+    return {
+      active:true,
+      source:'PRF-22 summary only; raw JSON excluded',
+      importedAt:p.importedAt,
+      summary:p.summary,
+      foundationsRanked:(p.foundationsRanked || []).slice(0,5),
+      reasoningStyle:p.reasoningStyle || {},
+      atcf:p.atcf || {},
+      trust:p.trust || {},
+      orientation:p.orientation || {},
+      growthTarget:p.growthTarget || '',
+      questionsForTwin:(p.questionsForTwin || []).slice(0,5)
+    };
+  }
+
+  function formatPrf22ProfileForText(profile){
+    if(!profile) return '[no PRF-22 profile imported]';
+    return 'Imported: ' + (profile.importedAt || '') + '\nInclude in Twin context: ' + (profile.includeInTwin === false ? 'no' : 'yes') + '\nSummary: ' + (profile.summary || '') + '\nFoundations: ' + (profile.foundationsRanked || []).map(x => x.label + '=' + x.value).join(', ') + '\nGrowth target: ' + (profile.growthTarget || '');
+  }
+
+  function renderPrf22Profile(){
+    const box = document.getElementById('prf22-profile-card');
+    const status = document.getElementById('prf22-import-status');
+    if(!box) return;
+    const p = getPrf22Profile();
+    if(!p){
+      box.innerHTML = '<div class="empty">No PRF-22 / E-Twin profile imported yet. This is optional. Conversation, documents, and Field Scans still work without it.</div>';
+      if(status) status.textContent = 'No PRF-22 profile imported yet.';
+      return;
+    }
+    if(status) status.textContent = 'PRF-22 profile imported · ' + (p.includeInTwin === false ? 'not included in Twin context' : 'summary included in Twin context') + '.';
+    const ranked = p.foundationsRanked || [];
+    const top = ranked.slice(0,3).map(x => '<span class="tag">' + escapeHtml(x.label) + ': ' + escapeHtml(String(x.value)) + '</span>').join('') || '<span class="tag">No foundation scores detected</span>';
+    const metrics = [
+      ['Reasoning style', (p.reasoningStyle && (p.reasoningStyle.styleLabel || ('Logic/intuition ' + prfScoreText(p.reasoningStyle.logicalIntuitiveRatio)))) || 'not detected'],
+      ['ATCF / resilience', p.atcf ? 'Identity ' + prfScoreText(p.atcf.identityStability) + ' · Flex ' + prfScoreText(p.atcf.metacognitiveFlexibility) + ' · Stress ' + prfScoreText(p.atcf.stressResilience) : 'not detected'],
+      ['Trust orientation', p.trust ? 'Baseline ' + prfScoreText(p.trust.trustBaseline) + ' · Institutional ' + prfScoreText(p.trust.institutionalTrust) : 'not detected'],
+      ['Twin context', p.includeInTwin === false ? 'off' : 'summary on']
+    ];
+    box.innerHTML = '<div class="profile-card"><div class="profile-head"><div><div class="profile-title">Imported PRF-22 Profile</div><div class="profile-subtitle">' + escapeHtml(p.fileName || p.version || 'local profile') + '</div></div><span class="pill"><span class="dot ' + (p.includeInTwin === false ? 'wait' : 'ok') + '"></span>' + (p.includeInTwin === false ? 'Local only' : 'Twin summary on') + '</span></div><div class="capsule-tags">' + top + '</div><div class="profile-grid">' + metrics.map(m => '<div class="profile-metric"><div class="profile-metric-label">' + escapeHtml(m[0]) + '</div><div class="profile-metric-value">' + escapeHtml(String(m[1])) + '</div></div>').join('') + '</div><div class="profile-summary">' + escapeHtml(p.summary || '') + '</div><div class="profile-warning">Use this as a starting moral topology, not a fixed identity. The Twin should ask whether the profile fits lived experience before relying on it.</div></div>';
+  }
+
+  function triggerImportPrf22Profile(){
+    const input = document.getElementById('import-prf22-file');
+    if(input) input.click();
+  }
+  window.triggerImportPrf22Profile = triggerImportPrf22Profile;
+
+  async function handleImportPrf22File(event){
+    const input = event && event.target;
+    const file = input && input.files && input.files[0];
+    if(!file) return;
+    try {
+      if(file.size > 300 * 1024) throw new Error('This PRF-22 JSON file is larger than 300 KB. Use the exported profile JSON, not a large document.');
+      const data = JSON.parse(await file.text());
+      const profile = normalizeImportedPrf22Profile(data, { fileName:file.name });
+      if(!profile) throw new Error('This JSON could not be read as a PRF-22 / E-Twin profile.');
+      const ranked = profile.foundationsRanked || [];
+      const preview = ranked.length ? ranked.slice(0,3).map(x => x.label + ' ' + x.value).join(', ') : 'limited recognized PRF fields';
+      if(!confirm('Import this PRF-22 profile into local Navigator memory? Preview: ' + preview + '.')) return;
+      setPrf22Profile(profile);
+      renderAll();
+      alert('PRF-22 profile imported. It is stored locally. The Twin will receive only a short summary, not the raw JSON, while Twin Context is on.');
+    } catch(e) {
+      alert('Could not import PRF-22 profile: ' + e.message);
+      showDebug('PRF-22 IMPORT ERROR: ' + (e && e.stack ? e.stack : e.message));
+    } finally {
+      if(input) input.value = '';
+    }
+  }
+  window.handleImportPrf22File = handleImportPrf22File;
+
+  function togglePrfTwinContext(){
+    const p = getPrf22Profile();
+    if(!p){ alert('Import a PRF-22 profile first.'); return; }
+    p.includeInTwin = p.includeInTwin === false;
+    setPrf22Profile(p);
+    renderAll();
+  }
+  window.togglePrfTwinContext = togglePrfTwinContext;
+
+  function clearPrfProfile(){
+    if(!getPrf22Profile()){ alert('No PRF-22 profile is imported.'); return; }
+    if(!confirm('Clear the local PRF-22 profile from this browser? This will not clear the Twin Journal, documents, Field Scans, or Move Cards.')) return;
+    setPrf22Profile(null);
+    renderAll();
+  }
+  window.clearPrfProfile = clearPrfProfile;
+
+  function createPrfJournalSeed(){
+    const p = getPrf22Profile();
+    if(!p){ alert('Import a PRF-22 profile first.'); return; }
+    const ranked = p.foundationsRanked || [];
+    const top = ranked[0] ? ranked[0].label : 'a recognizable ethical pull';
+    const text = sanitizeJournalText('seems to begin with a PRF-22 profile in which ' + top + ' may be an important ethical signal, while treating the profile as a hypothesis to test against lived experience');
+    const journal = getJournal();
+    journal.push({ id:uid('journal'), text, category:'ethics', confidence:.6, sourceTurnIds:[], timestamp:new Date().toISOString(), source:'prf22' });
+    setJournal(journal);
+    recalculateCoverageFromJournal();
+    renderAll();
+    alert('PRF-22 Journal seed added. You can edit or delete it in the Twin Journal.');
+  }
+  window.createPrfJournalSeed = createPrfJournalSeed;
+
+  function createPrfCapsule(){
+    const p = getPrf22Profile();
+    if(!p){ alert('Import a PRF-22 profile first.'); return; }
+    const capsules = getCapsules();
+    const ranked = p.foundationsRanked || [];
+    const capsule = {
+      id: uid('doc'),
+      title:'PRF-22 / E-Twin Profile Capsule',
+      mode:'quick_context',
+      fileName:p.fileName || 'prf22-profile.json',
+      fileSize:0,
+      summary:p.summary || buildPrfSummary(p),
+      themes:['PRF-22','ethical perception','moral foundations','ATCF','profile baseline'].concat(ranked.slice(0,2).map(x => x.label)).slice(0,8),
+      styleNotes:['profile import','starting map','not a verdict','local-first'],
+      projectPurpose:'Seed Navigator with a user-controlled PRF-22 ethical-perception baseline while preserving the Twin’s need to learn from lived conversation.',
+      suggestedJournalEntry:'seems to be using a PRF-22 profile as a starting moral topology rather than a fixed identity',
+      followUpQuestion:(p.questionsForTwin && p.questionsForTwin[0]) || 'Which part of this profile feels most true, and which part needs correction?',
+      createdAt:new Date().toISOString()
+    };
+    capsules.push(capsule);
+    setCapsules(capsules);
+    renderAll();
+    alert('PRF Profile Capsule saved in Document Capsules.');
+  }
+  window.createPrfCapsule = createPrfCapsule;
+
+  function askTwinAboutPrfProfile(){
+    const p = getPrf22Profile();
+    if(!p){ alert('Import a PRF-22 profile first.'); return; }
+    showWorkspace('twin');
+    const input = document.getElementById('chat-input');
+    if(input){
+      input.value = 'Please help me interpret my PRF-22 profile as a starting map, not a verdict. Ask me one question that would help test whether this profile fits my lived experience.';
+      input.focus();
+    }
+  }
+  window.askTwinAboutPrfProfile = askTwinAboutPrfProfile;
+
+  function renderChat(){
+    const log = document.getElementById('chat-log');
+    const chat = getChat();
+    if(!log) return;
+    if(chat.length === 0){
+      log.innerHTML = '<div class="msg system">Start the Twin when you are ready. The Twin should ask one question at a time and build its journal from what you choose to share.</div>';
+      return;
+    }
+    log.innerHTML = chat.map(m => {
+      const label = m.role === 'user' ? 'You' : m.role === 'assistant' ? 'Twin' : 'System';
+      const cls = m.role === 'user' ? 'user' : m.role === 'assistant' ? 'twin' : 'system';
+      return '<div class="msg '+cls+'"><span class="meta">'+label+'</span>'+escapeHtml(m.content)+'</div>';
+    }).join('');
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function addMessage(role, content){
+    const chat = getChat();
+    chat.push({ id: uid('turn'), role, content, timestamp: new Date().toISOString() });
+    setChat(chat);
+    renderOnboarding();
+    renderChat();
+    try { renderTwinCoLivingControls(); } catch(e) {}
+  }
+
+  function renderCoherence(){
+    const journal = getJournal();
+    const count = journal.length;
+    const pct = Math.min(100, Math.round((count / 14) * 100));
+    const fill = document.getElementById('coherence-fill');
+    const countEl = document.getElementById('coherence-count');
+    const stage = getStage(count);
+    if(fill) fill.style.width = pct + '%';
+    if(countEl) countEl.textContent = count + ' / 14';
+    const sn = document.getElementById('stage-name');
+    const st = document.getElementById('stage-text');
+    if(sn) sn.textContent = stage.name;
+    if(st) st.textContent = stage.text;
+
+    const reminder = document.getElementById('backup-reminder');
+    if(reminder){
+      if(count >= 14){
+        reminder.style.display = 'block';
+        reminder.textContent = 'Your Twin is substantially coherent. Export a JSON backup before major edits, browser cleanup, or switching devices.';
+      } else if(count >= 10){
+        reminder.style.display = 'block';
+        reminder.textContent = 'Your Twin is becoming coherent. Consider exporting a JSON backup soon so this conversation can be restored later.';
+      } else {
+        reminder.style.display = 'none';
+        reminder.textContent = '';
+      }
+    }
+
+    const cov = getCoverage();
+    const list = document.getElementById('coverage-list');
+    if(list){
+      list.innerHTML = DIMENSIONS.map(d => {
+        const val = Math.min(5, cov[d.key] || 0);
+        const w = Math.round((val / 5) * 100);
+        return '<div class="cov-row"><span>'+d.label+'</span><div class="bar"><div class="bar-fill" style="width:'+w+'%"></div></div><span>'+val+'</span></div>';
+      }).join('');
+    }
+  }
+
+  function renderJournal(){
+    const list = document.getElementById('journal-list');
+    const journal = getJournal();
+    if(!list) return;
+    if(journal.length === 0){
+      list.innerHTML = '<div class="empty">No journal entries yet. After two substantial replies, the Twin will add one cautious learning here.</div>';
+      return;
+    }
+    list.innerHTML = journal.map((e, i) => {
+      return '<div class="journal-entry">'
+        + '<div class="journal-entry-text">' + (i + 1) + '. ' + escapeHtml(e.text) + '</div>'
+        + '<div class="journal-entry-meta">' + escapeHtml(e.category || 'uncategorized') + ' · confidence ' + Math.round((e.confidence || .5) * 100) + '%</div>'
+        + '<div class="entry-actions">'
+        + '<button class="btn small ghost" type="button" onclick="editJournalEntry(\''+e.id+'\')">Edit</button>'
+        + '<button class="btn small danger" type="button" onclick="deleteJournalEntry(\''+e.id+'\')">Delete</button>'
+        + '</div></div>';
+    }).join('');
+  }
+
+
+
+  const WORKSPACES = ['home','start','firstsession','pulse','twin','threads','memory','field','moves','apps','help'];
+
+  function getActiveWorkspace(){
+    try {
+      const saved = localStorage.getItem(KEYS.workspace) || 'home';
+      return WORKSPACES.includes(saved) ? saved : 'home';
+    } catch(e) { return 'home'; }
+  }
+
+  function setActiveWorkspace(name){
+    try { localStorage.setItem(KEYS.workspace, name); } catch(e) {}
+  }
+
+  function announceToScreenReader(message){
+    const status = document.getElementById('sr-status');
+    if(status) status.textContent = message || '';
+  }
+  window.announceToScreenReader = announceToScreenReader;
+
+  function applyWorkspaceState(){
+    const active = getActiveWorkspace();
+    WORKSPACES.forEach(name => {
+      const pane = document.getElementById('workspace-' + name);
+      const btn = document.getElementById('workspace-btn-' + name);
+      const isActive = name === active;
+      if(pane){
+        pane.classList.toggle('active', isActive);
+        pane.setAttribute('aria-hidden', isActive ? 'false' : 'true');
+        pane.setAttribute('tabindex', '-1');
+      }
+      if(btn){
+        btn.classList.toggle('active', isActive);
+        if(isActive) btn.setAttribute('aria-current', 'page');
+        else btn.removeAttribute('aria-current');
+      }
+    });
+  }
+
+  function showWorkspace(name){
+    if(!WORKSPACES.includes(name)) name = 'home';
+    setActiveWorkspace(name);
+    applyWorkspaceState();
+    const pane = document.getElementById('workspace-' + name);
+    announceToScreenReader('Opened ' + name.replace(/^[a-z]/, c => c.toUpperCase()) + ' workspace.');
+    if(pane){
+      pane.scrollIntoView({ behavior: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'start' });
+      setTimeout(() => { try { pane.focus({ preventScroll:true }); } catch(e){} }, 80);
+    }
+  }
+  window.showWorkspace = showWorkspace;
+
+  function pulseDateKeyFromDate(d){
+    try {
+      const dt = d instanceof Date ? d : new Date(d || Date.now());
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const day = String(dt.getDate()).padStart(2, '0');
+      return y + '-' + m + '-' + day;
+    } catch(e) { return ''; }
+  }
+
+  function pulseIsToday(entry){
+    if(!entry) return false;
+    return pulseDateKeyFromDate(entry.createdAt || Date.now()) === pulseDateKeyFromDate(new Date());
+  }
+
+  function renderHomeDailyPulseCard(){
+    const card = document.getElementById('home-daily-pulse-card');
+    if(!card) return;
+    const summary = buildCoherencePulseSummary();
+    const latest = summary.latest;
+    const doneToday = !!(latest && pulseIsToday(latest));
+    const status = doneToday ? 'Completed today' : 'Not checked in today';
+    const low = summary.lowest || (latest ? getLowestPulseDomain(latest.scores) : null);
+    const thought = latest && low ? (latest.abcThought || ABCD_PULSE_THOUGHTS[low.key] || 'Choose one small coherence-preserving move today.') : "Start with seven quick signals. The purpose is not a score; it is a gentle reading of today's coherence conditions.";
+    const actionLabel = doneToday ? 'Review / Update Pulse' : 'Start 60-second Pulse';
+    const metrics = latest ? [
+      ['Latest average', latest.avg + ' / 5'],
+      ['Lowest signal', low.label],
+      ['Recent trend', summary.trend]
+    ] : [
+      ['Latest average', 'none yet'],
+      ['Lowest signal', 'unknown'],
+      ['Recent trend', 'waiting']
+    ];
+    card.innerHTML = '<div class="home-pulse-head"><div><div class="home-pulse-title">Today\'s Coherence Pulse</div><div class="home-pulse-status">' + escapeHtml(status) + '</div></div><button class="btn small primary" type="button" onclick="showWorkspace(\'pulse\')">' + escapeHtml(actionLabel) + '</button></div>'
+      + '<p class="home-pulse-text">Seven signals help your Twin notice the conditions of agency today: energy, horizon, connection, clarity, identity, recovery, and Beauty/Awe/Meaning.</p>'
+      + '<div class="home-pulse-metrics">' + metrics.map(pair => '<div class="home-pulse-metric"><strong>' + escapeHtml(pair[0]) + '</strong>' + escapeHtml(String(pair[1])) + '</div>').join('') + '</div>'
+      + '<div class="pulse-thought"><strong>ABCD thought:</strong> ' + escapeHtml(thought) + '</div>'
+      + '<div class="quick-actions"><button class="btn small ghost" type="button" onclick="showWorkspace(\'pulse\')">Open Pulse</button><button class="btn small purple" type="button" onclick="askTwinAboutLatestPulse()">Ask Twin About Today</button><button class="btn small ghost" type="button" onclick="createStabilizingMoveFromPulse()">Small Stabilizing Move</button></div>';
+  }
+
+  function renderWorkspaceDashboard(){
+    const box = document.getElementById('home-dashboard');
+    if(!box) return;
+    renderHomeDailyPulseCard();
+    const journal = getJournal();
+    const capsules = getCapsules();
+    const scans = getFieldScans();
+    const moves = getMoveCards();
+    const activeMoves = moves.filter(m => m.status !== 'not_now');
+    const ctx = getContextAssembly();
+    const summary = buildFieldMapSummary(scans);
+    const stage = getStage(journal.length);
+    const largest = summary.largestGap;
+    const currentMove = moves.find(m => m.id === getCurrentMoveId());
+    const currentMovePlan = getCurrentMovePlan();
+    const prfProfile = getPrf22Profile();
+    const coachNotes = getCoachNotes();
+    const livingThreads = getLivingThreads();
+    const activeLivingThreads = livingThreads.filter(t => t.status === 'active');
+    const pulseSummary = buildCoherencePulseSummary();
+    const planMatchesCurrent = !!(currentMove && currentMovePlan && currentMovePlan.moveId === currentMove.id);
+    const nextHint = planMatchesCurrent ? 'Review current move plan' : currentMove ? 'Create current move plan' : moves.length ? 'Compare saved moves' : scans.length ? 'Generate first Move Cards' : 'Create a first Field Scan';
+    const cards = [
+      ['Twin stage', stage.name, journal.length + ' journal entries · ' + Math.min(100, Math.round((journal.length/14)*100)) + '% coherence path'],
+      ['Daily Pulse', pulseSummary.count ? (pulseSummary.latest.avg + ' / 5') : 'not yet', pulseSummary.count ? ('Lowest: ' + pulseSummary.lowest.label + ' · Trend: ' + pulseSummary.trend) : 'Open Pulse for seven quick coherence signals.'],
+      ['Memory', capsules.length + ' capsules', 'Export JSON before changing devices or browsers.'],
+      ['PRF-22 Profile', prfProfile ? 'imported' : 'optional', prfProfile ? truncateText(prfProfile.summary || 'Profile baseline available', 96) : 'Import an E-Twin JSON baseline when available.'],
+      ['Field Map', scans.length + ' scans', scans.length ? (summary.highRisk + ' high risk · ' + summary.moderateRisk + ' moderate risk') : 'Map one active environment first.'],
+      ['Move Cards', moves.length + ' saved', activeMoves.length + ' active · ' + (moves.length - activeMoves.length) + ' not now'],
+      ['Current Move Plan', planMatchesCurrent ? 'saved' : currentMove ? 'needed' : 'not ready', planMatchesCurrent ? truncateText(currentMovePlan.firstSmallAction || currentMovePlan.whyNow || 'Plan saved', 96) : currentMove ? 'Create a plan from the selected Current Move.' : 'Select a Current Move before planning.'],
+      ['Context Assembly', ctx.text ? 'saved' : 'not yet saved', ctx.text ? truncateText(ctx.text, 96) : 'Use Field Map to name the combined situation.'],
+      ['Coach Notes', coachNotes.length + ' saved', coachNotes.length ? truncateText((coachNotes[coachNotes.length - 1].title || 'Latest Coach Note'), 96) : 'Open Coaches for critical thinking, ethics, traditions, research, or templates.'],
+      ['Living Threads', activeLivingThreads.length + ' active', livingThreads.length ? truncateText((activeLivingThreads[activeLivingThreads.length - 1] || livingThreads[livingThreads.length - 1]).title || 'Living Thread', 96) : 'Create a thread for a commitment, fear, inquiry, relationship, practice, or source of Beauty/Awe.'],
+      ['Largest gap', largest ? largest.suppressionGap : 'none', largest ? truncateText(largest.title || largest.environment || 'Field Scan', 96) : 'No suppression gap mapped yet.'],
+      ['Next workspace', moves.length ? 'Moves' : scans.length ? 'Moves / Field' : 'Field Map', nextHint],
+      ['Privacy posture', 'local-first', 'Memory remains in this browser unless you export or ask the Twin.']
+    ];
+    box.innerHTML = cards.map(([label,value,note]) => '<div class="home-metric"><div class="home-metric-label">' + escapeHtml(label) + '</div><div class="home-metric-value">' + escapeHtml(String(value)) + '</div><div class="home-metric-note">' + escapeHtml(String(note)) + '</div></div>').join('');
+
+    const currentBox = document.getElementById('home-current-move');
+    if(currentBox){
+      if(currentMove){
+        const field = currentMove.fieldTitle || currentMove.scanTitle || currentMove.fieldType || 'selected field';
+        const planText = planMatchesCurrent ? '<div class="current-move-text"><strong>Plan:</strong> ' + escapeHtml(truncateText(currentMovePlan.firstSmallAction || currentMovePlan.whyNow || 'Plan saved', 160)) + '</div>' : '<div class="current-move-text"><strong>No plan yet:</strong> Open Moves to create a small, revisable Current Move Plan.</div>';
+        currentBox.innerHTML = '<div class="current-move-title">Current Move: ' + escapeHtml(currentMove.title || 'Untitled move') + '</div><div class="current-move-text">Field: ' + escapeHtml(field) + '. This is the move currently being considered, not a command.</div>' + planText + '<div class="quick-actions"><button class="btn small primary" type="button" onclick="showWorkspace(\'moves\')">Review / Plan Current Move</button><button class="btn small ghost" type="button" onclick="askTwinAboutCurrentMovePlan()">Ask Twin About Plan</button></div>';
+      } else {
+        currentBox.innerHTML = '<div class="current-move-title">No Current Move selected yet.</div><div class="current-move-text">When you compare moves, you can mark one as the move you are presently considering. Navigator will keep it visible here so you do not have to hunt for it.</div>';
+      }
+    }
+
+    const readiness = document.getElementById('home-readiness');
+    if(readiness){
+      const items = [
+        { label:'2+ Field Scans', ready: scans.length >= 2, note: scans.length >= 2 ? scans.length + ' mapped' : 'Map at least two life fields for comparison.' },
+        { label:'2+ Move Cards', ready: moves.length >= 2, note: moves.length >= 2 ? moves.length + ' saved' : 'Generate moves from saved scans.' },
+        { label:'Context Assembly', ready: !!ctx.text, note: ctx.text ? 'Combined context saved' : 'Name what the fields create together.' },
+        { label:'Current Move', ready: !!currentMove, note: currentMove ? truncateText(currentMove.title || 'selected', 60) : 'Set one move as current when ready.' },
+        { label:'Current Move Plan', ready: planMatchesCurrent, note: planMatchesCurrent ? 'Plan saved for current move' : currentMove ? 'Create a deliberation plan next.' : 'Requires a Current Move first.' },
+        { label:'Coach Note', ready: coachNotes.length > 0, note: coachNotes.length ? coachNotes.length + ' saved coaching sessions' : 'Use a Coach when you need a guided reasoning arena.' },
+        { label:'Daily Pulse', ready: pulseSummary.count > 0, note: pulseSummary.count ? pulseSummary.summary : 'Complete a seven-signal check-in when you want a quick coherence reading.' }
+      ];
+      readiness.innerHTML = items.map(item => '<div class="readiness-item ' + (item.ready ? 'ready' : 'waiting') + '"><strong>' + (item.ready ? '✓ ' : '○ ') + escapeHtml(item.label) + '</strong>' + escapeHtml(item.note) + '</div>').join('');
+    }
+  }
+
+  function isWelcomeDismissed(){
+    try { return localStorage.getItem(KEYS.welcomeDismissed) === 'true'; } catch(e) { return false; }
+  }
+
+  function setWelcomeDismissed(value){
+    try { localStorage.setItem(KEYS.welcomeDismissed, value ? 'true' : 'false'); } catch(e) {}
+  }
+
+  function renderOnboarding(){
+    const card = document.getElementById('welcome-card');
+    if(!card) return;
+    card.classList.toggle('hidden', isWelcomeDismissed());
+  }
+
+  function dismissWelcome(){
+    setWelcomeDismissed(true);
+    renderOnboarding();
+  }
+  window.dismissWelcome = dismissWelcome;
+
+  function showWelcomeAgain(){
+    setWelcomeDismissed(false);
+    renderOnboarding();
+    const card = document.getElementById('welcome-card');
+    if(card) card.scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+  window.showWelcomeAgain = showWelcomeAgain;
+
+  function openHelpPanel(){
+    showWorkspace('help');
+    setPanelOpen('help', true);
+    applyPanelStates();
+    dismissWelcome();
+    const body = document.getElementById('panel-body-help') || document.getElementById('toggle-help');
+    if(body) body.scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+  window.openHelpPanel = openHelpPanel;
+
+  function openReleaseNotes(){
+    showWorkspace('help');
+    const card = document.getElementById('release-notes-card');
+    if(card) card.scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+  window.openReleaseNotes = openReleaseNotes;
+
+  function welcomeStartTwin(){
+    dismissWelcome();
+    showWorkspace('twin');
+    const card = document.getElementById('twin-conversation-card');
+    if(card) card.scrollIntoView({ behavior:'smooth', block:'start' });
+    startTwin();
+  }
+  window.welcomeStartTwin = welcomeStartTwin;
+
+  function welcomeOpenCapsules(){
+    dismissWelcome();
+    showWorkspace('memory');
+    setPanelOpen('capsules', true);
+    applyPanelStates();
+    const el = document.getElementById('panel-body-capsules') || document.getElementById('toggle-capsules');
+    if(el) el.scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+  window.welcomeOpenCapsules = welcomeOpenCapsules;
+
+  function welcomeOpenFieldScan(){
+    dismissWelcome();
+    showWorkspace('field');
+    const el = document.getElementById('field-scan-card') || document.getElementById('field-environment');
+    if(el) el.scrollIntoView({ behavior:'smooth', block:'start' });
+    const env = document.getElementById('field-environment');
+    if(env) setTimeout(() => env.focus(), 350);
+  }
+  window.welcomeOpenFieldScan = welcomeOpenFieldScan;
+
+
+  function normalizeImportedCoherencePulse(entry){
+    if(!entry || typeof entry !== 'object') return null;
+    const rawScores = entry.scores && typeof entry.scores === 'object' ? entry.scores : {};
+    const scores = {};
+    COHERENCE_PULSE_DOMAINS.forEach(d => {
+      let v = rawScores[d.key];
+      if(Array.isArray(entry.scores)) v = entry.scores[COHERENCE_PULSE_DOMAINS.indexOf(d)];
+      scores[d.key] = Math.max(0, Math.min(5, Number(v == null ? 3 : v)));
+    });
+    const avg = Number(entry.avg) || averagePulseScores(scores);
+    return {
+      id: entry.id || uid('pulse'),
+      createdAt: entry.createdAt || entry.timestamp || new Date().toISOString(),
+      dateLabel: String(entry.dateLabel || entry.date || new Date().toLocaleDateString([], { month:'short', day:'numeric' })).slice(0, 40),
+      scores,
+      avg,
+      lowestKey: entry.lowestKey && COHERENCE_PULSE_DOMAINS.some(d => d.key === entry.lowestKey) ? entry.lowestKey : getLowestPulseDomain(scores).key,
+      note: String(entry.note || '').slice(0, 1500),
+      relationalNote: String(entry.relationalNote || '').slice(0, 1500),
+      abcThought: String(entry.abcThought || '').slice(0, 1000)
+    };
+  }
+
+  function averagePulseScores(scores){
+    const vals = COHERENCE_PULSE_DOMAINS.map(d => Number(scores && scores[d.key] != null ? scores[d.key] : 3));
+    return Math.round((vals.reduce((a,b) => a + b, 0) / vals.length) * 10) / 10;
+  }
+
+  function getLowestPulseDomain(scores){
+    let found = COHERENCE_PULSE_DOMAINS[0];
+    let val = 99;
+    COHERENCE_PULSE_DOMAINS.forEach(d => {
+      const current = Number(scores && scores[d.key] != null ? scores[d.key] : 3);
+      if(current < val){ val = current; found = d; }
+    });
+    return found;
+  }
+
+
+
+  /* v3.6E.1 Pulse Helper Patch: required by Student Reflection Export */
+  function getPulseSignalEntries(entryOrScores){
+    const scores = entryOrScores && entryOrScores.scores ? entryOrScores.scores : entryOrScores;
+    return COHERENCE_PULSE_DOMAINS.map(d => ({
+      key: d.key,
+      label: d.label,
+      short: d.short,
+      value: Number(scores && scores[d.key] != null ? scores[d.key] : 3)
+    }));
+  }
+
+  function getPulseLowestSignal(entryOrScores){
+    const entries = getPulseSignalEntries(entryOrScores);
+    if(!entries.length) return null;
+    return entries.reduce((lowest, current) => current.value < lowest.value ? current : lowest, entries[0]);
+  }
+
+  function getPulseHighestSignal(entryOrScores){
+    const entries = getPulseSignalEntries(entryOrScores);
+    if(!entries.length) return null;
+    return entries.reduce((highest, current) => current.value > highest.value ? current : highest, entries[0]);
+  }
+
+  function formatPulseScores(scores){
+    return COHERENCE_PULSE_DOMAINS.map(d => d.short + ': ' + (scores && scores[d.key] != null ? scores[d.key] : 3)).join(' · ');
+  }
+
+  function getLatestCoherencePulse(){
+    const history = getCoherencePulseHistory();
+    return history.length ? history[history.length - 1] : null;
+  }
+
+  function buildCoherencePulseSummary(){
+    const history = getCoherencePulseHistory();
+    const latest = history.length ? history[history.length - 1] : null;
+    if(!latest) return { count:0, latest:null, trend:'No readings yet', summary:'No Daily Pulse readings saved yet.' };
+    const lastThree = history.slice(-3);
+    const avg3 = Math.round((lastThree.reduce((a,e) => a + (Number(e.avg) || averagePulseScores(e.scores)), 0) / lastThree.length) * 10) / 10;
+    const previous = history.length > 1 ? history[history.length - 2] : null;
+    let trend = 'first reading';
+    if(previous){
+      const diff = (Number(latest.avg) || 0) - (Number(previous.avg) || 0);
+      trend = diff > .35 ? 'rising' : diff < -.35 ? 'falling' : 'steady';
+    }
+    const low = getLowestPulseDomain(latest.scores);
+    return { count:history.length, latest, avg3, trend, lowest:low, summary:'Latest average ' + latest.avg + '/5 · lowest signal: ' + low.label + ' · trend: ' + trend };
+  }
+
+  function pulseShouldShowRelationalQuestion(){
+    const history = getCoherencePulseHistory();
+    const latest = history.length ? history[history.length - 1] : null;
+    if(history.length === 0) return false;
+    if(history.length % 3 === 0) return true;
+    return !!(latest && latest.scores && Number(latest.scores.relationalCoherence) <= 2);
+  }
+
+  let pulseHistoryExpanded = false;
+  let editingPulseId = null;
+
+  function setPulseSaveMode(){
+    const saveBtn = document.getElementById('pulse-save-btn');
+    const cancelBtn = document.getElementById('pulse-cancel-edit-btn');
+    if(saveBtn) saveBtn.textContent = editingPulseId ? 'Update Pulse' : "Save Today's Pulse";
+    if(cancelBtn) cancelBtn.style.display = editingPulseId ? 'inline-flex' : 'none';
+  }
+
+  function togglePulseHistory(){
+    pulseHistoryExpanded = !pulseHistoryExpanded;
+    renderCoherencePulse();
+  }
+  window.togglePulseHistory = togglePulseHistory;
+
+  function setPulseAfterSaveMessage(html){
+    const box = document.getElementById('pulse-after-save-actions');
+    if(!box) return;
+    if(!html){ box.style.display = 'none'; box.innerHTML = ''; return; }
+    box.style.display = 'block';
+    box.innerHTML = html;
+  }
+
+
+  function getStartHereSteps(){
+    const userMessages = getChat().filter(m => m.role === 'user').length;
+    const activeThreads = getLivingThreads().filter(t => (t.status || 'active') === 'active').length;
+    const hasMove = !!(getCurrentMoveId() || getCurrentMovePlan() || getMoveCards().length);
+    return [
+      { key:'pulse', label:'Check In', title:'Do Today’s Pulse', desc:'Use seven quick signals to notice today’s agency conditions. This is a weather report, not a grade.', done:getCoherencePulseHistory().length > 0, action:"showWorkspace('pulse')", button:'Open Pulse' },
+      { key:'twin', label:'Meet', title:'Talk with My Twin', desc:'Tell the Twin one thing that matters right now. Let it begin learning with you.', done:userMessages > 0, action:"showWorkspace('twin'); startTwin();", button:'Open Twin' },
+      { key:'insight', label:'Remember', title:'Save One Insight', desc:'Let one cautious learning become durable memory. The Twin Journal makes self-understanding easier to return to.', done:getJournal().length > 0, action:"startHereLoadTwinPrompt('Please help me name one cautious insight from our conversation that might belong in my Twin Journal. Keep it brief and revisable.');", button:'Ask Twin' },
+      { key:'thread', label:'Protect', title:'Name One Living Thread', desc:'Identify one commitment, concern, question, relationship, practice, or source of Beauty/Awe worth holding over time.', done:activeThreads > 0, action:"showWorkspace('threads')", button:'Open Threads' },
+      { key:'field', label:'Map', title:'Scan One Field', desc:'Name one environment acting on you: school, work, family, health, money, research, community, or future.', done:getFieldScans().length > 0, action:"showWorkspace('field')", button:'Open Field Map' },
+      { key:'move', label:'Move', title:'Choose One Small Move', desc:'Create or select one small, realistic action that preserves or expands future agency.', done:hasMove, action:"showWorkspace('moves')", button:'Open Moves' }
+    ];
+  }
+
+  function renderStartHere(){
+    const progressBox = document.getElementById('start-here-progress');
+    const stepsBox = document.getElementById('start-here-steps');
+    if(!progressBox && !stepsBox) return;
+    const steps = getStartHereSteps();
+    const done = steps.filter(s => s.done).length;
+    const pct = Math.round((done / steps.length) * 100);
+    if(progressBox){
+      progressBox.innerHTML = '<div class="start-progress-head"><span>First Navigator Path</span><span>' + done + ' / ' + steps.length + ' complete</span></div><div class="bar"><div class="bar-fill" style="width:' + pct + '%"></div></div><div class="home-metric-note" style="margin-top:8px;">Complete the next unfinished step, or repeat any step that feels useful today.</div>';
+    }
+    if(stepsBox){
+      stepsBox.innerHTML = steps.map((s, i) => '<div class="start-path-step ' + (s.done ? 'done' : '') + '">'
+        + '<div class="start-step-top"><div class="start-step-num">Step ' + (i + 1) + ' · ' + escapeHtml(s.label) + '</div><div class="start-step-status">' + (s.done ? 'Done' : 'Open') + '</div></div>'
+        + '<div class="start-step-title">' + escapeHtml(s.title) + '</div>'
+        + '<div class="start-step-desc">' + escapeHtml(s.desc) + '</div>'
+        + '<button class="btn small ' + (s.done ? 'ghost' : 'primary') + '" type="button" onclick="' + escapeAttr(s.action) + '">' + escapeHtml(s.done ? 'Review' : s.button) + '</button>'
+        + '</div>').join('');
+    }
+  }
+
+  function startHereLoadTwinPrompt(prompt){
+    showWorkspace('twin');
+    const input = document.getElementById('chat-input');
+    if(input){ input.value = prompt; input.focus(); }
+  }
+  window.startHereLoadTwinPrompt = startHereLoadTwinPrompt;
+
+
+
+  function normalizeFirstSessionState(value){
+    const src = value && typeof value === 'object' ? value : {};
+    const notes = src.notes && typeof src.notes === 'object' ? src.notes : {};
+    return {
+      step: Math.max(0, Math.min(6, Number(src.step) || 0)),
+      startedAt: String(src.startedAt || '').slice(0, 80),
+      completedAt: String(src.completedAt || '').slice(0, 80),
+      notes: {
+        firstMatter: String(notes.firstMatter || '').slice(0, 2000),
+        insight: String(notes.insight || '').slice(0, 1000),
+        threadId: String(notes.threadId || '').slice(0, 120),
+        fieldId: String(notes.fieldId || '').slice(0, 120),
+        moveId: String(notes.moveId || '').slice(0, 120)
+      }
+    };
+  }
+
+  function getFirstSessionState(){ return normalizeFirstSessionState(getStored(KEYS.firstSession, normalizeFirstSessionState(null))); }
+  function setFirstSessionState(state){ setStored(KEYS.firstSession, normalizeFirstSessionState(state)); }
+
+  function mergeFirstSessionState(local, imported){
+    const a = normalizeFirstSessionState(local);
+    const b = normalizeFirstSessionState(imported);
+    if(!b.startedAt && !b.completedAt && !Object.values(b.notes || {}).some(Boolean)) return a;
+    if(!a.startedAt && !a.completedAt && !Object.values(a.notes || {}).some(Boolean)) return b;
+    const notes = Object.assign({}, b.notes || {}, a.notes || {});
+    return normalizeFirstSessionState({ step: Math.max(a.step || 0, b.step || 0), startedAt: a.startedAt || b.startedAt, completedAt: a.completedAt || b.completedAt, notes });
+  }
+
+  function firstSessionStepDefinitions(){
+    const userMessages = getChat().filter(m => m.role === 'user').length;
+    const st = getFirstSessionState();
+    const activeThreads = getLivingThreads().filter(t => (t.status || 'active') === 'active');
+    return [
+      { key:'pulse', label:'Pulse', title:'Check In', done:getCoherencePulseHistory().length > 0 },
+      { key:'twin', label:'Twin', title:'Meet Your Twin', done:userMessages > 0 || !!st.notes.firstMatter },
+      { key:'insight', label:'Insight', title:'Save One Insight', done:getJournal().length > 0 || !!st.notes.insight },
+      { key:'thread', label:'Thread', title:'Name One Living Thread', done:activeThreads.length > 0 || !!st.notes.threadId },
+      { key:'field', label:'Field', title:'Scan One Field', done:getFieldScans().length > 0 || !!st.notes.fieldId },
+      { key:'move', label:'Move', title:'Choose One Small Move', done:getMoveCards().length > 0 || !!st.notes.moveId }
+    ];
+  }
+
+  function firstSessionNextOpenStep(){
+    const steps = firstSessionStepDefinitions();
+    const idx = steps.findIndex(s => !s.done);
+    return idx >= 0 ? idx : 6;
+  }
+
+  function openFirstSession(step){
+    const st = getFirstSessionState();
+    if(!st.startedAt) st.startedAt = new Date().toISOString();
+    st.step = typeof step === 'number' ? Math.max(0, Math.min(6, step)) : firstSessionNextOpenStep();
+    setFirstSessionState(st);
+    showWorkspace('firstsession');
+    renderFirstSession();
+  }
+  window.openFirstSession = openFirstSession;
+
+  function setFirstSessionStep(step){
+    const st = getFirstSessionState();
+    st.step = Math.max(0, Math.min(6, Number(step) || 0));
+    setFirstSessionState(st);
+    renderFirstSession();
+  }
+  window.setFirstSessionStep = setFirstSessionStep;
+
+  function firstSessionSaveNote(key, value){
+    const st = getFirstSessionState();
+    st.notes = st.notes || {};
+    st.notes[key] = String(value || '').slice(0, 2000);
+    setFirstSessionState(st);
+  }
+
+  function firstSessionOpenTwinWithSignal(){
+    const el = document.getElementById('fs-twin-text');
+    const text = el ? String(el.value || '').trim() : '';
+    if(text) firstSessionSaveNote('firstMatter', text);
+    showWorkspace('twin');
+    startTwin();
+    const input = document.getElementById('chat-input');
+    if(input){
+      input.value = text ? 'I am beginning my first Navigator session. What matters to me right now is: ' + text + '\n\nPlease respond as my Twin by reflecting what you hear, asking one gentle next question, and not turning this into a test.' : 'I am beginning my first Navigator session. Please ask me one gentle question that helps you learn what matters to me right now.';
+      input.focus();
+    }
+  }
+  window.firstSessionOpenTwinWithSignal = firstSessionOpenTwinWithSignal;
+
+  function firstSessionSaveInsight(){
+    const el = document.getElementById('fs-insight-text');
+    const raw = el ? String(el.value || '').trim() : '';
+    if(raw.length < 8){ alert('Add one short insight first. It can be rough and revisable.'); return; }
+    firstSessionSaveNote('insight', raw);
+    addJournalLearning({ journalEntry:raw, category:'meaning', confidence:.62 }, []);
+    const st = getFirstSessionState(); st.step = Math.max(st.step, 3); setFirstSessionState(st);
+    renderAll(); showWorkspace('firstsession'); renderFirstSession();
+  }
+  window.firstSessionSaveInsight = firstSessionSaveInsight;
+
+  function firstSessionSaveThread(){
+    const title = fieldValue('fs-thread-title');
+    const why = fieldValue('fs-thread-why');
+    const nextContact = fieldValue('fs-thread-next');
+    if((title + why + nextContact).trim().length < 12){ alert('Name something worth tending, even in a few words.'); return; }
+    const thread = normalizeLivingThread({ title:title || 'First Navigator Thread', type:'practice', why:why || 'This matters enough to hold over time.', nextContact:nextContact || 'Return to this thread with the Twin once this week.', twinRole:'Help me keep this thread visible without turning it into pressure.', status:'active' });
+    if(!thread){ alert('Could not save this Living Thread yet.'); return; }
+    thread.id = uid('thread'); thread.createdAt = new Date().toISOString(); thread.updatedAt = thread.createdAt;
+    setLivingThreads(getLivingThreads().concat(thread));
+    const st = getFirstSessionState(); st.notes.threadId = thread.id; st.step = Math.max(st.step, 4); setFirstSessionState(st);
+    renderAll(); showWorkspace('firstsession'); renderFirstSession();
+  }
+  window.firstSessionSaveThread = firstSessionSaveThread;
+
+  function firstSessionSaveField(){
+    const environment = fieldValue('fs-field-environment');
+    const pressure = fieldValue('fs-field-pressure');
+    const support = fieldValue('fs-field-support');
+    const nextMove = fieldValue('fs-field-next');
+    if((environment + pressure + support + nextMove).trim().length < 20){ alert('Add a little more about the field, pressure, support, or possible next step.'); return; }
+    const raw = 72, perceived = pressure ? 52 : 60, stress = pressure ? 62 : 48;
+    const gap = Math.max(0, raw - perceived);
+    const risk = classifyFieldRisk(gap, stress);
+    const scan = {
+      id: uid('field'),
+      title: environment ? environment.slice(0, 80) : 'First Navigator Field',
+      scanType: 'general_life',
+      fieldType: getFieldTypeLabel('general_life'),
+      environment: environment || 'A field I am learning to name.',
+      rewards: 'Not yet fully mapped in the first-session flow.',
+      punishes: pressure || 'Pressure not yet fully named.',
+      routes: support || 'Support routes are still being discovered.',
+      lost: pressure || 'Some effort may disappear into pressure, confusion, or delay.',
+      bioBond: support || 'Support still needs to be named.',
+      nextMove: nextMove || 'Choose one small reversible step after talking with the Twin.',
+      rawCapacity: raw,
+      perceivedCapacity: perceived,
+      stressLoad: stress,
+      suppressionGap: gap,
+      riskLevel: risk.level,
+      riskLabel: risk.label,
+      summary: 'First-session Field Scan: ' + shortText(environment || 'A life field', 100) + ' Pressure/cost: ' + shortText(pressure || 'not yet fully named', 140) + ' Support/BioBond: ' + shortText(support || 'not yet fully named', 140) + ' Possible next step: ' + shortText(nextMove || 'not yet chosen', 160),
+      createdAt: new Date().toISOString(),
+      savedAt: new Date().toISOString()
+    };
+    setFieldScans(getFieldScans().concat(scan));
+    addMessage('system', 'First-session Field Scan saved: “' + scan.title + '.”');
+    const st = getFirstSessionState(); st.notes.fieldId = scan.id; st.step = Math.max(st.step, 5); setFirstSessionState(st);
+    renderAll(); showWorkspace('firstsession'); renderFirstSession();
+  }
+  window.firstSessionSaveField = firstSessionSaveField;
+
+  function firstSessionSaveMove(){
+    const title = fieldValue('fs-move-title');
+    const firstAction = fieldValue('fs-move-action');
+    const why = fieldValue('fs-move-why');
+    const support = fieldValue('fs-move-support');
+    if((title + firstAction + why).trim().length < 12){ alert('Name one small move and first action. It can be very simple.'); return; }
+    const latestScan = getFieldScans().slice(-1)[0] || null;
+    const move = {
+      id: uid('move'),
+      fieldScanId: latestScan ? latestScan.id : '',
+      fieldTitle: latestScan ? (latestScan.title || latestScan.environment || 'First Field') : 'First Navigator Session',
+      fieldType: latestScan ? (latestScan.fieldType || 'Life Field') : 'Life Field',
+      pattern: 'first_session_small_move',
+      title: title || 'One small agency-preserving move',
+      firstAction: firstAction || 'Take one small reversible step within the next 24 hours.',
+      whatPreserves: why || 'This move preserves future agency by keeping a meaningful concern in contact with action.',
+      whatRisks: 'The risk is overbuilding, avoidance, or turning the move into a performance test.',
+      supportNeeded: support || 'Ask the Twin or one trusted BioBond to help keep the move small and real.',
+      timeScale: 'near-term',
+      urgency: 55,
+      reversibility: 80,
+      suppressionRelief: 58,
+      futureAgencyValue: 78,
+      status: 'saved',
+      notes: 'Created in Guided First Session.',
+      createdAt: new Date().toISOString(),
+      savedAt: new Date().toISOString()
+    };
+    setMoveCards(getMoveCards().concat(move));
+    setCurrentMoveId(move.id);
+    const st = getFirstSessionState(); st.notes.moveId = move.id; st.step = 6; st.completedAt = st.completedAt || new Date().toISOString(); setFirstSessionState(st);
+    renderAll(); showWorkspace('firstsession'); renderFirstSession();
+  }
+  window.firstSessionSaveMove = firstSessionSaveMove;
+
+  function firstSessionLatestSummary(){
+    const latestPulse = getCoherencePulseHistory().slice(-1)[0];
+    const latestJournal = getJournal().slice(-1)[0];
+    const latestThread = getLivingThreads().slice(-1)[0];
+    const latestField = getFieldScans().slice(-1)[0];
+    const currentMove = getMoveCards().find(m => m.id === getCurrentMoveId()) || getMoveCards().slice(-1)[0];
+    const st = getFirstSessionState();
+    let pulseText = 'No Pulse saved yet.';
+    if(latestPulse){
+      const low = getLowestPulseDomain(latestPulse.scores || {});
+      const lowValue = latestPulse.scores && latestPulse.scores[low.key] != null ? latestPulse.scores[low.key] : '';
+      pulseText = 'Average ' + latestPulse.avg + '/5. Lowest signal: ' + (low ? low.label + (lowValue !== '' ? ' (' + lowValue + ')' : '') : 'not available') + '.';
+    }
+    return {
+      pulse:pulseText,
+      twin:st.notes.firstMatter || (getChat().filter(m => m.role === 'user').slice(-1)[0] || {}).content || 'No Twin signal saved yet.',
+      insight:(latestJournal && latestJournal.text) || st.notes.insight || 'No insight saved yet.',
+      thread:(latestThread && latestThread.title) || 'No Living Thread saved yet.',
+      field:(latestField && (latestField.title || latestField.environment)) || 'No Field Scan saved yet.',
+      move:(currentMove && (currentMove.title || currentMove.firstAction)) || 'No Move Card saved yet.'
+    };
+  }
+
+  function askTwinAboutFirstSessionMap(){
+    const s = firstSessionLatestSummary();
+    showWorkspace('twin');
+    const input = document.getElementById('chat-input');
+    if(input){
+      input.value = 'Please look at my first Navigator map and help me reflect on it gently. Do not decide for me. Name what seems most important, what might be missing, and one small next question.\n\nPulse: ' + s.pulse + '\nTwin signal: ' + s.twin + '\nInsight: ' + s.insight + '\nLiving Thread: ' + s.thread + '\nField: ' + s.field + '\nMove: ' + s.move;
+      input.focus();
+    }
+  }
+  window.askTwinAboutFirstSessionMap = askTwinAboutFirstSessionMap;
+
+  function renderFirstSession(){
+    const box = document.getElementById('first-session-flow');
+    if(!box) return;
+    const st = getFirstSessionState();
+    const defs = firstSessionStepDefinitions();
+    const done = defs.filter(s => s.done).length;
+    const step = Math.max(0, Math.min(6, st.step || firstSessionNextOpenStep()));
+    const pct = Math.round((done / defs.length) * 100);
+    const chips = defs.map((s,i) => '<button class="first-session-chip ' + (s.done ? 'done ' : '') + (i === step ? 'current' : '') + '" type="button" onclick="setFirstSessionStep(' + i + ')">' + (i+1) + '. ' + escapeHtml(s.label) + '</button>').join('');
+    let body = '';
+    if(step === 0){
+      body = '<div class="first-session-step-card"><div class="first-session-step-title">Step 1: Check In</div><div class="first-session-step-text">Begin with today’s Pulse. This is not a grade or diagnosis. It is a one-minute weather report for the conditions supporting your agency.</div><div class="quick-actions"><button class="btn small primary" type="button" onclick="showWorkspace(\'pulse\')">Open Pulse</button><button class="btn small ghost" type="button" onclick="setFirstSessionStep(1)">Continue</button></div></div>';
+    } else if(step === 1){
+      body = '<div class="first-session-step-card"><div class="first-session-step-title">Step 2: Meet Your Twin</div><div class="first-session-step-text">Tell your Twin one thing that matters right now. A few honest words are enough. The goal is relationship, not performance.</div><div class="first-session-form"><label>What matters to you right now?<textarea id="fs-twin-text" placeholder="Example: I want to get through this semester without losing the part of me that cares about meaningful work.">' + escapeHtml(st.notes.firstMatter || '') + '</textarea></label></div><div class="quick-actions"><button class="btn small primary" type="button" onclick="firstSessionOpenTwinWithSignal()">Open Twin with this signal</button><button class="btn small ghost" type="button" onclick="setFirstSessionStep(2)">Continue</button></div></div>';
+    } else if(step === 2){
+      body = '<div class="first-session-step-card"><div class="first-session-step-title">Step 3: Save One Insight</div><div class="first-session-step-text">Let one cautious learning become durable memory. It can be rough, partial, and revisable.</div><div class="first-session-form"><label>One thing my Twin may be learning about me<textarea id="fs-insight-text" placeholder="Example: I seem to care about meaning more than performance alone.">' + escapeHtml(st.notes.insight || '') + '</textarea></label></div><div class="quick-actions"><button class="btn small primary" type="button" onclick="firstSessionSaveInsight()">Save Insight to Twin Journal</button><button class="btn small ghost" type="button" onclick="setFirstSessionStep(3)">Continue</button></div></div>';
+    } else if(step === 3){
+      body = '<div class="first-session-step-card"><div class="first-session-step-title">Step 4: Name One Living Thread</div><div class="first-session-step-text">Some things are not tasks to finish. They are things to tend: a commitment, relationship, question, practice, fear, or source of Beauty/Awe.</div><div class="first-session-form"><label>Thread title<input id="fs-thread-title" placeholder="Example: Protect meaningful work this semester" /></label><label>Why does this matter?<textarea id="fs-thread-why" placeholder="Why is this worth holding over time?"></textarea></label><label>One small next contact<textarea id="fs-thread-next" placeholder="What is one small way to stay in contact with this thread?"></textarea></label></div><div class="quick-actions"><button class="btn small primary" type="button" onclick="firstSessionSaveThread()">Save Living Thread</button><button class="btn small ghost" type="button" onclick="setFirstSessionStep(4)">Continue</button></div></div>';
+    } else if(step === 4){
+      body = '<div class="first-session-step-card"><div class="first-session-step-title">Step 5: Scan One Field</div><div class="first-session-step-text">A field is an environment with expectations, rewards, costs, and hidden rules. Name one field shaping your agency right now.</div><div class="first-session-form"><label>What field are you in?<input id="fs-field-environment" placeholder="Example: Fall semester workload, family pressure, work schedule, research project" /></label><label>What pressure, cost, or confusion is present?<textarea id="fs-field-pressure"></textarea></label><label>What support or BioBond helps you stay yourself here?<textarea id="fs-field-support"></textarea></label><label>What next step might preserve agency?<textarea id="fs-field-next"></textarea></label></div><div class="quick-actions"><button class="btn small primary" type="button" onclick="firstSessionSaveField()">Save Simple Field Scan</button><button class="btn small ghost" type="button" onclick="setFirstSessionStep(5)">Continue</button></div></div>';
+    } else if(step === 5){
+      body = '<div class="first-session-step-card"><div class="first-session-step-title">Step 6: Choose One Small Move</div><div class="first-session-step-text">A move is not your whole life plan. It is the next concrete step small enough to begin and honest enough to matter.</div><div class="first-session-form"><label>Move title<input id="fs-move-title" placeholder="Example: Protect one hour for meaningful work" /></label><label>First action<textarea id="fs-move-action" placeholder="What exactly could you do first?"></textarea></label><label>Why does this preserve agency?<textarea id="fs-move-why"></textarea></label><label>What support would help?<textarea id="fs-move-support"></textarea></label></div><div class="quick-actions"><button class="btn small primary" type="button" onclick="firstSessionSaveMove()">Save Small Move</button><button class="btn small ghost" type="button" onclick="setFirstSessionStep(6)">See My First Map</button></div></div>';
+    } else {
+      const s = firstSessionLatestSummary();
+      body = '<div class="first-session-step-card"><div class="first-session-step-title">My First Navigator Map</div><div class="first-session-step-text">This is not a final identity. It is a first map that your Twin can return to with you.</div><div class="first-session-summary"><div class="first-session-summary-item"><strong>Today’s Pulse</strong>' + escapeHtml(s.pulse) + '</div><div class="first-session-summary-item"><strong>One Twin signal</strong>' + escapeHtml(truncateText(s.twin, 180)) + '</div><div class="first-session-summary-item"><strong>One insight</strong>' + escapeHtml(s.insight) + '</div><div class="first-session-summary-item"><strong>Living Thread</strong>' + escapeHtml(s.thread) + '</div><div class="first-session-summary-item"><strong>Field</strong>' + escapeHtml(s.field) + '</div><div class="first-session-summary-item"><strong>Small Move</strong>' + escapeHtml(s.move) + '</div></div><div class="quick-actions" style="margin-top:14px;"><button class="btn small primary" type="button" onclick="askTwinAboutFirstSessionMap()">Ask Twin About This Map</button><button class="btn small ghost" type="button" onclick="exportTwinJournal(\'json\')">Export JSON Backup</button><button class="btn small primary" type="button" onclick="showStudentOutputPanel()">Create Student Reflection Output</button><button class="btn small ghost" type="button" onclick="showWorkspace(\'home\')">Return Home</button></div></div>';
+    }
+    box.innerHTML = '<div class="first-session-header"><div><div class="eyebrow">First-session flow</div><div class="first-session-title">Step ' + (step === 6 ? 'summary' : (step + 1) + ' of 6') + '</div><div class="first-session-subtitle">Complete what is useful today. You can leave and return at any time.</div></div><div class="pill"><span class="dot ok"></span>' + done + ' / 6 complete</div></div><div class="first-session-progress"><div class="bar"><div class="bar-fill" style="width:' + pct + '%"></div></div><div class="first-session-steps">' + chips + '</div></div>' + body;
+  }
+
+  function togglePulseAnchor(key){
+    const el = document.getElementById('pulse-anchor-' + key);
+    if(!el) return;
+    el.style.display = el.style.display === 'none' ? 'block' : 'none';
+  }
+  window.togglePulseAnchor = togglePulseAnchor;
+
+  function renderCoherencePulse(){
+    const form = document.getElementById('daily-pulse-form');
+    if(form){
+      form.innerHTML = COHERENCE_PULSE_DOMAINS.map((d,i) => {
+        const rows = (PULSE_SCORE_ANCHORS[d.key] || []).map((txt, score) => '<div class="pulse-anchor-row"><div class="pulse-anchor-score">' + score + '</div><div>' + escapeHtml(txt) + '</div></div>').join('');
+        return '<div class="pulse-domain">'
+          + '<div class="pulse-domain-header"><div class="pulse-domain-name">' + escapeHtml(d.label) + '</div><div id="pulse-score-' + d.key + '" class="pulse-domain-score">3</div></div>'
+          + '<div class="pulse-domain-desc">' + escapeHtml(d.question) + '</div>'
+          + '<input id="pulse-input-' + d.key + '" type="range" min="0" max="5" step="1" value="3" oninput="updatePulseSliderLabels()" />'
+          + '<div class="pulse-domain-desc" style="margin-top:5px;">Pick the closest description. You can be approximate.</div>'
+          + '<button class="btn small ghost" type="button" style="margin-top:8px;" onclick="togglePulseAnchor(\'' + d.key + '\')">What do these numbers mean?</button>'
+          + '<div id="pulse-anchor-' + d.key + '" class="pulse-anchor-panel" style="display:none;">' + rows + '</div>'
+          + '</div>';
+      }).join('');
+      updatePulseSliderLabels();
+      setPulseSaveMode();
+    }
+    const relational = document.getElementById('pulse-relational-question');
+    if(relational) relational.style.display = pulseShouldShowRelationalQuestion() ? 'block' : 'none';
+    const summary = buildCoherencePulseSummary();
+    setPanelSummary('summary-coherencePulse', summary.summary);
+    const latestBox = document.getElementById('pulse-latest-summary');
+    if(latestBox){
+      if(!summary.latest){
+        latestBox.innerHTML = '<div class="pulse-summary-card"><div class="pulse-summary-label">Status</div><div class="pulse-summary-value">No readings yet</div></div>';
+      } else {
+        latestBox.innerHTML = [
+          ['Latest average', summary.latest.avg + ' / 5'],
+          ['Lowest signal', summary.lowest.label],
+          ['Recent trend', summary.trend]
+        ].map(pair => '<div class="pulse-summary-card"><div class="pulse-summary-label">' + escapeHtml(pair[0]) + '</div><div class="pulse-summary-value">' + escapeHtml(pair[1]) + '</div></div>').join('');
+      }
+    }
+    const thought = document.getElementById('pulse-abcd-thought');
+    if(thought){
+      if(!summary.latest){
+        thought.textContent = 'Complete a Daily Pulse to receive an ABCD thought calibrated to today\'s lowest signal.';
+      } else {
+        const low = summary.lowest;
+        thought.innerHTML = '<strong>' + escapeHtml(low.abc) + ' thought:</strong> ' + escapeHtml(summary.latest.abcThought || ABCD_PULSE_THOUGHTS[low.key] || 'Choose one small coherence-preserving move today.');
+      }
+    }
+    const chart = document.getElementById('pulse-chart');
+    if(chart){
+      const history = getCoherencePulseHistory().slice(-14);
+      if(!history.length){
+        chart.innerHTML = '<div style="color:var(--muted);font-style:italic;align-self:center;">No readings yet. Complete your first Daily Pulse above.</div>';
+      } else {
+        chart.innerHTML = history.map(e => {
+          const h = Math.round(((Number(e.avg) || averagePulseScores(e.scores)) / 5) * 96) + 8;
+          return '<div class="pulse-bar-wrap"><div class="pulse-bar" title="' + escapeHtml(String(e.avg)) + '/5" style="height:' + h + 'px"></div><div class="pulse-label">' + escapeHtml(e.dateLabel || '') + '</div></div>';
+        }).join('');
+      }
+    }
+    const list = document.getElementById('pulse-history-list');
+    if(list){
+      const allHistory = getCoherencePulseHistory().slice().reverse();
+      const history = (pulseHistoryExpanded ? allHistory : allHistory.slice(0, 5));
+      if(!allHistory.length){
+        list.innerHTML = '<div class="status-line">No Daily Pulse history yet.</div>';
+      } else {
+        const entries = history.map(e => {
+          const low = getLowestPulseDomain(e.scores);
+          return '<div class="pulse-entry">'
+            + '<div class="pulse-entry-head"><div><div class="pulse-entry-title">' + escapeHtml(e.dateLabel || 'Pulse') + ' · Average ' + escapeHtml(String(e.avg)) + '/5</div><div class="pulse-entry-meta">Lowest signal: ' + escapeHtml(low.label) + (e.editedAt ? ' · edited' : '') + '</div></div>'
+            + '<div class="pulse-history-actions"><button class="btn small ghost" type="button" onclick="editCoherencePulse(\'' + escapeAttr(e.id) + '\')">Edit</button><button class="btn small danger" type="button" onclick="deleteCoherencePulse(\'' + escapeAttr(e.id) + '\')">Delete</button></div></div>'
+            + '<div class="pulse-mini-scores">' + COHERENCE_PULSE_DOMAINS.map(d => '<span class="pulse-chip">' + escapeHtml(d.short) + ' ' + escapeHtml(String(e.scores[d.key])) + '</span>').join('') + '</div>'
+            + (e.note ? '<p style="color:var(--muted);margin:8px 0 0;">' + escapeHtml(e.note) + '</p>' : '')
+            + (e.relationalNote ? '<p style="color:var(--muted);margin:8px 0 0;"><strong>Relational note:</strong> ' + escapeHtml(e.relationalNote) + '</p>' : '')
+            + '</div>';
+        }).join('');
+        const toggle = allHistory.length > 5 ? '<div class="toolbar"><button class="btn small ghost" type="button" onclick="togglePulseHistory()">' + (pulseHistoryExpanded ? 'Show Recent 5' : 'Show Full History (' + allHistory.length + ')') + '</button></div>' : '';
+        list.innerHTML = entries + toggle;
+      }
+    }
+  }
+
+  function updatePulseSliderLabels(){
+    COHERENCE_PULSE_DOMAINS.forEach(d => {
+      const input = document.getElementById('pulse-input-' + d.key);
+      const out = document.getElementById('pulse-score-' + d.key);
+      if(input && out) out.textContent = input.value;
+    });
+  }
+  window.updatePulseSliderLabels = updatePulseSliderLabels;
+
+  function resetCoherencePulseForm(){
+    COHERENCE_PULSE_DOMAINS.forEach(d => {
+      const input = document.getElementById('pulse-input-' + d.key);
+      if(input) input.value = 3;
+    });
+    const note = document.getElementById('pulse-note');
+    const rnote = document.getElementById('pulse-relational-note');
+    if(note) note.value = '';
+    if(rnote) rnote.value = '';
+    updatePulseSliderLabels();
+  }
+  window.resetCoherencePulseForm = resetCoherencePulseForm;
+
+  function saveCoherencePulse(){
+    const scores = {};
+    COHERENCE_PULSE_DOMAINS.forEach(d => {
+      const input = document.getElementById('pulse-input-' + d.key);
+      scores[d.key] = Math.max(0, Math.min(5, Number(input ? input.value : 3)));
+    });
+    const low = getLowestPulseDomain(scores);
+    const history = getCoherencePulseHistory();
+    const base = {
+      scores,
+      avg: averagePulseScores(scores),
+      lowestKey: low.key,
+      note: String((document.getElementById('pulse-note') || {}).value || '').slice(0, 1500),
+      relationalNote: String((document.getElementById('pulse-relational-note') || {}).value || '').slice(0, 1500),
+      abcThought: ABCD_PULSE_THOUGHTS[low.key] || ''
+    };
+    let entry;
+    let action = 'saved';
+    if(editingPulseId){
+      const idx = history.findIndex(e => e.id === editingPulseId);
+      if(idx >= 0){
+        entry = Object.assign({}, history[idx], base, { editedAt: new Date().toISOString() });
+        history[idx] = entry;
+        action = 'updated';
+      } else {
+        editingPulseId = null;
+      }
+    }
+    if(!entry){
+      entry = Object.assign({
+        id: uid('pulse'),
+        createdAt: new Date().toISOString(),
+        dateLabel: new Date().toLocaleDateString([], { month:'short', day:'numeric' })
+      }, base);
+      history.push(entry);
+    }
+    setCoherencePulseHistory(history);
+    editingPulseId = null;
+    resetCoherencePulseForm();
+    renderCoherencePulse();
+    renderStartHere();
+    renderFirstSession();
+    renderStudentOutputPanel();
+    renderLivingThreads();
+    renderWorkspaceDashboard();
+    setPulseAfterSaveMessage('<strong>Daily Pulse ' + escapeHtml(action) + '.</strong> Latest average: ' + escapeHtml(String(entry.avg)) + '/5. Lowest signal: ' + escapeHtml(low.label) + '.<div class="quick-actions"><button class="btn small purple" type="button" onclick="askTwinAboutLatestPulse()">Ask Twin About Today</button><button class="btn small ghost" type="button" onclick="createStabilizingMoveFromPulse()">Create Small Stabilizing Move</button><button class="btn small ghost" type="button" onclick="showWorkspace(\'home\')">Return Home</button></div>');
+  }
+  window.saveCoherencePulse = saveCoherencePulse;
+
+  function editCoherencePulse(id){
+    const entry = getCoherencePulseHistory().find(e => e.id === id);
+    if(!entry) return;
+    editingPulseId = id;
+    COHERENCE_PULSE_DOMAINS.forEach(d => {
+      const input = document.getElementById('pulse-input-' + d.key);
+      if(input) input.value = entry.scores && entry.scores[d.key] != null ? entry.scores[d.key] : 3;
+    });
+    const note = document.getElementById('pulse-note');
+    const rnote = document.getElementById('pulse-relational-note');
+    if(note) note.value = entry.note || '';
+    if(rnote) rnote.value = entry.relationalNote || '';
+    updatePulseSliderLabels();
+    setPulseSaveMode();
+    setPulseAfterSaveMessage('<strong>Editing a saved Pulse.</strong> Make changes above, then choose Update Pulse.');
+    const form = document.getElementById('workspace-pulse');
+    if(form) form.scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+  window.editCoherencePulse = editCoherencePulse;
+
+  function cancelPulseEdit(){
+    editingPulseId = null;
+    resetCoherencePulseForm();
+    setPulseSaveMode();
+    setPulseAfterSaveMessage('');
+  }
+  window.cancelPulseEdit = cancelPulseEdit;
+
+  function deleteCoherencePulse(id){
+    if(!confirm('Delete this Daily Pulse reading?')) return;
+    setCoherencePulseHistory(getCoherencePulseHistory().filter(e => e.id !== id));
+    if(editingPulseId === id) editingPulseId = null;
+    renderCoherencePulse();
+    renderStartHere();
+    renderFirstSession();
+    renderStudentOutputPanel();
+    renderLivingThreads();
+    renderWorkspaceDashboard();
+  }
+  window.deleteCoherencePulse = deleteCoherencePulse;
+
+  function formatCoherencePulseForText(history){
+    history = Array.isArray(history) ? history : getCoherencePulseHistory();
+    if(!history.length) return '[no Daily Pulse readings saved]';
+    return history.map((e,i) => {
+      const low = getLowestPulseDomain(e.scores);
+      return (i+1) + '. ' + (e.dateLabel || e.createdAt || 'Pulse') + ' · Avg ' + e.avg + '/5 · Lowest: ' + low.label + '\n' + formatPulseScores(e.scores) + (e.note ? '\nNote: ' + e.note : '') + (e.relationalNote ? '\nRelational note: ' + e.relationalNote : '');
+    }).join('\n\n');
+  }
+
+  function askTwinAboutLatestPulse(){
+    const latest = getLatestCoherencePulse();
+    if(!latest){ alert('Complete and save a Daily Pulse first.'); return; }
+    const low = getLowestPulseDomain(latest.scores);
+    const msg = 'I just completed a Daily Coherence Pulse. Please help me interpret it gently without diagnosing me, and ask one useful next question. Average: ' + latest.avg + '/5. Lowest signal: ' + low.label + '. Scores: ' + formatPulseScores(latest.scores) + '. Note: ' + (latest.note || '[none]') + '. Relational note: ' + (latest.relationalNote || '[none]') + '.';
+    showWorkspace('twin');
+    const input = document.getElementById('chat-input');
+    if(input){ input.value = msg; input.focus(); }
+  }
+  window.askTwinAboutLatestPulse = askTwinAboutLatestPulse;
+
+  function createStabilizingMoveFromPulse(){
+    const latest = getLatestCoherencePulse();
+    if(!latest){ alert('Complete and save a Daily Pulse first.'); return; }
+    const low = getLowestPulseDomain(latest.scores);
+    const move = {
+      id: uid('move'),
+      fieldScanId: '',
+      fieldTitle: 'Daily Coherence Pulse',
+      fieldType: 'Self-navigation',
+      pattern: 'stabilizing_pulse_move',
+      title: 'Small stabilizing move for ' + low.label,
+      firstAction: suggestPulseFirstAction(low.key),
+      whatPreserves: 'Preserves agency by responding to a low coherence signal without treating it as failure or command.',
+      whatRisks: 'Risk: overcorrecting, turning the check-in into self-judgment, or trying to fix the whole situation at once.',
+      supportNeeded: low.key === 'relationalCoherence' ? 'One low-pressure BioBond: a trusted person, practice, place, or community channel.' : 'A small amount of time, permission to slow down, and one concrete cue that makes the move easier to start.',
+      timeScale: 'today / next 24 hours',
+      urgency: Math.max(40, 100 - Math.round((Number(latest.avg) || 3) * 14)),
+      reversibility: 90,
+      suppressionRelief: low.key === 'structuralClarity' || low.key === 'recoveryAccess' ? 72 : 55,
+      futureAgencyValue: 70,
+      status: 'saved',
+      notes: 'Created from Daily Pulse. Latest average: ' + latest.avg + '/5. Lowest signal: ' + low.label + '.',
+      createdAt: new Date().toISOString(),
+      savedAt: new Date().toISOString()
+    };
+    const cards = getMoveCards();
+    cards.push(move);
+    setMoveCards(cards);
+    setCurrentMoveId(move.id);
+    renderAll();
+    showWorkspace('moves');
+    alert('Created a small stabilizing Move Card and set it as the Current Move.');
+  }
+  window.createStabilizingMoveFromPulse = createStabilizingMoveFromPulse;
+
+  function suggestPulseFirstAction(key){
+    const map = {
+      physicalEnergy:'Choose the smallest necessary action for the next hour, and deliberately postpone one nonessential demand.',
+      temporalHorizon:'Write one sentence naming what still matters beyond today, then choose one reversible step that keeps that future open.',
+      relationalCoherence:'Send one low-pressure message or make one brief contact with a BioBond that helps you stay connected without over-explaining.',
+      structuralClarity:'Name the field in one sentence: what is being rewarded, punished, hidden, and made costly?',
+      identityIntegrity:'Pause before the next demand and name one boundary, value, or promise you do not want to betray today.',
+      recoveryAccess:'Schedule or protect one small recovery interval, even if it is only ten minutes without new input.',
+      beautyAweMeaning:'Seek one real contact with beauty, awe, gratitude, humor, music, art, nature, prayer, or wonder before returning to the pressure field.'
+    };
+    return map[key] || 'Choose one small coherence-preserving action today.';
+  }
+
+
+
+  function statusLabelForThread(status){
+    if(status === 'paused') return 'Paused';
+    if(status === 'completed') return 'Completed';
+    return 'Active';
+  }
+
+  function getThreadSignalLabels(keys){
+    const map = new Map(COHERENCE_PULSE_DOMAINS.map(d => [d.key, d.short || d.label]));
+    return (Array.isArray(keys) ? keys : []).map(k => map.get(k) || k).filter(Boolean);
+  }
+
+  function normalizeLivingThread(t){
+    if(!t || typeof t !== 'object') return null;
+    const type = getLivingThreadType(t.type || t.threadType || 'practice').key;
+    const status = ['active','paused','completed'].includes(t.status) ? t.status : 'active';
+    const connectedSignals = Array.isArray(t.connectedSignals) ? t.connectedSignals.filter(k => COHERENCE_PULSE_DOMAINS.some(d => d.key === k)).slice(0,7) : [];
+    const title = String(t.title || 'Living Thread').slice(0, 160).trim();
+    const why = String(t.why || t.whyItMatters || '').slice(0, 1800);
+    const obstacle = String(t.obstacle || t.currentObstacle || '').slice(0, 1600);
+    const nextContact = String(t.nextContact || t.smallNextContact || t.nextMove || '').slice(0, 1600);
+    const twinRole = String(t.twinRole || '').slice(0, 1600);
+    if(!title && !why && !nextContact) return null;
+    return {
+      id: t.id || uid('thread'),
+      title: title || 'Living Thread',
+      type,
+      status,
+      why,
+      obstacle,
+      nextContact,
+      twinRole,
+      connectedSignals,
+      createdAt: t.createdAt || new Date().toISOString(),
+      updatedAt: t.updatedAt || t.createdAt || new Date().toISOString(),
+      lastDiscussedAt: t.lastDiscussedAt || ''
+    };
+  }
+
+  function renderLivingThreadFormOptions(){
+    const sel = document.getElementById('thread-type-input');
+    if(sel && !sel.dataset.ready){
+      sel.innerHTML = LIVING_THREAD_TYPES.map(t => '<option value="' + escapeAttr(t.key) + '">' + escapeHtml(t.label) + '</option>').join('');
+      sel.dataset.ready = 'true';
+    }
+    const checks = document.getElementById('thread-signal-checkboxes');
+    if(checks && !checks.dataset.ready){
+      checks.innerHTML = COHERENCE_PULSE_DOMAINS.map(d => '<label class="thread-signal-check"><input type="checkbox" value="' + escapeAttr(d.key) + '"> ' + escapeHtml(d.short || d.label) + '</label>').join('');
+      checks.dataset.ready = 'true';
+    }
+    const typeCards = document.getElementById('living-thread-type-cards');
+    if(typeCards){
+      typeCards.innerHTML = LIVING_THREAD_TYPES.map(t => '<div class="thread-type-card"><strong>' + escapeHtml(t.label) + '</strong>' + escapeHtml(t.desc) + '</div>').join('');
+    }
+  }
+
+  function clearLivingThreadForm(){
+    const ids = ['thread-edit-id','thread-title-input','thread-why-input','thread-obstacle-input','thread-next-input','thread-twin-role-input'];
+    ids.forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
+    const type = document.getElementById('thread-type-input');
+    if(type) type.value = 'practice';
+    document.querySelectorAll('#thread-signal-checkboxes input[type="checkbox"]').forEach(cb => { cb.checked = false; });
+    const btn = document.getElementById('thread-save-btn');
+    if(btn) btn.textContent = 'Save Living Thread';
+  }
+  window.clearLivingThreadForm = clearLivingThreadForm;
+
+  function getLivingThreadFormData(){
+    const connectedSignals = Array.from(document.querySelectorAll('#thread-signal-checkboxes input[type="checkbox"]:checked')).map(cb => cb.value);
+    return normalizeLivingThread({
+      id: (document.getElementById('thread-edit-id') || {}).value || '',
+      title: (document.getElementById('thread-title-input') || {}).value || '',
+      type: (document.getElementById('thread-type-input') || {}).value || 'practice',
+      why: (document.getElementById('thread-why-input') || {}).value || '',
+      obstacle: (document.getElementById('thread-obstacle-input') || {}).value || '',
+      nextContact: (document.getElementById('thread-next-input') || {}).value || '',
+      twinRole: (document.getElementById('thread-twin-role-input') || {}).value || '',
+      connectedSignals,
+      status: 'active'
+    });
+  }
+
+  function saveLivingThreadFromForm(){
+    const thread = getLivingThreadFormData();
+    if(!thread || (!thread.title.trim() && !thread.why.trim())){ alert('Add at least a title and why this thread matters.'); return; }
+    const existing = getLivingThreads();
+    const editId = (document.getElementById('thread-edit-id') || {}).value || '';
+    const now = new Date().toISOString();
+    if(editId){
+      const next = existing.map(t => t.id === editId ? Object.assign({}, t, thread, { id:editId, status:t.status || 'active', createdAt:t.createdAt || now, updatedAt:now }) : t);
+      setLivingThreads(next);
+    } else {
+      thread.id = uid('thread');
+      thread.createdAt = now;
+      thread.updatedAt = now;
+      setLivingThreads(existing.concat(thread));
+    }
+    clearLivingThreadForm();
+    renderAll();
+  }
+  window.saveLivingThreadFromForm = saveLivingThreadFromForm;
+
+  function editLivingThread(id){
+    const t = getLivingThreads().find(x => x.id === id);
+    if(!t) return;
+    showWorkspace('threads');
+    renderLivingThreadFormOptions();
+    const set = (id2, val) => { const el = document.getElementById(id2); if(el) el.value = val || ''; };
+    set('thread-edit-id', t.id);
+    set('thread-title-input', t.title);
+    set('thread-type-input', t.type || 'practice');
+    set('thread-why-input', t.why);
+    set('thread-obstacle-input', t.obstacle);
+    set('thread-next-input', t.nextContact);
+    set('thread-twin-role-input', t.twinRole);
+    const sig = new Set(t.connectedSignals || []);
+    document.querySelectorAll('#thread-signal-checkboxes input[type="checkbox"]').forEach(cb => { cb.checked = sig.has(cb.value); });
+    const btn = document.getElementById('thread-save-btn');
+    if(btn) btn.textContent = 'Update Living Thread';
+  }
+  window.editLivingThread = editLivingThread;
+
+  function setLivingThreadStatus(id, status){
+    const now = new Date().toISOString();
+    const next = getLivingThreads().map(t => t.id === id ? Object.assign({}, t, { status, updatedAt:now }) : t);
+    setLivingThreads(next);
+    renderAll();
+  }
+  window.setLivingThreadStatus = setLivingThreadStatus;
+
+  function deleteLivingThread(id){
+    const t = getLivingThreads().find(x => x.id === id);
+    if(!t) return;
+    if(!confirm('Delete this Living Thread: ' + t.title + '?')) return;
+    setLivingThreads(getLivingThreads().filter(x => x.id !== id));
+    renderAll();
+  }
+  window.deleteLivingThread = deleteLivingThread;
+
+  function livingThreadToMoveCard(id){
+    const t = getLivingThreads().find(x => x.id === id);
+    if(!t) return;
+    const type = getLivingThreadType(t.type);
+    const card = {
+      id: uid('move'),
+      fieldScanId: '',
+      fieldTitle: 'Living Thread: ' + t.title,
+      fieldType: type.label,
+      pattern: 'living_thread',
+      title: 'Stay in contact with: ' + t.title,
+      firstAction: t.nextContact || 'Choose one small, reversible contact with this thread today.',
+      whatPreserves: t.why || 'This move preserves coherence by keeping an important commitment, question, fear, relationship, or source of meaning alive over time.',
+      whatRisks: t.obstacle || 'The risk is that pressure, avoidance, fatigue, or dark coherence may cause the thread to disappear from attention.',
+      supportNeeded: t.twinRole || 'Ask the Twin to help scale the next contact to today\'s actual capacity.',
+      timeScale: 'near-term',
+      urgency: 50,
+      reversibility: 75,
+      suppressionRelief: 55,
+      futureAgencyValue: 80,
+      status: 'saved',
+      notes: 'Generated from Living Thread. Connected signals: ' + getThreadSignalLabels(t.connectedSignals).join(', '),
+      createdAt: new Date().toISOString(),
+      savedAt: new Date().toISOString()
+    };
+    setMoveCards(getMoveCards().concat(card));
+    alert('Move Card created from Living Thread. Open Moves to review it.');
+    renderAll();
+  }
+  window.livingThreadToMoveCard = livingThreadToMoveCard;
+
+  function askTwinAboutLivingThread(id){
+    const t = getLivingThreads().find(x => x.id === id);
+    if(!t) return;
+    const now = new Date().toISOString();
+    setLivingThreads(getLivingThreads().map(x => x.id === id ? Object.assign({}, x, { lastDiscussedAt:now, updatedAt:now }) : x));
+    const type = getLivingThreadType(t.type);
+    const prompt = 'Please help me think with this Living Thread: "' + t.title + '". Type: ' + type.label + '. Why it matters: ' + (t.why || '[not yet named]') + '. Obstacle: ' + (t.obstacle || '[not yet named]') + '. Small next contact: ' + (t.nextContact || '[not yet named]') + '. Help me hold this as a coherence commitment, not as a generic task.';
+    const input = document.getElementById('chat-input');
+    showWorkspace('twin');
+    if(input){ input.value = prompt; input.focus(); }
+  }
+  window.askTwinAboutLivingThread = askTwinAboutLivingThread;
+
+  function askTwinAboutThreadsOverview(){
+    const active = getLivingThreads().filter(t => t.status === 'active');
+    const prompt = active.length
+      ? 'Please look across my active Living Threads and help me see which thread most needs attention now, without turning them into a productivity checklist. Help me preserve coherence, Beauty/Awe, future agency, and identity integrity.'
+      : 'I want to create Living Threads. Help me identify one commitment, fear, inquiry, relationship, practice, or source of Beauty/Awe that would be worth holding over time.';
+    showWorkspace('twin');
+    const input = document.getElementById('chat-input');
+    if(input){ input.value = prompt; input.focus(); }
+  }
+  window.askTwinAboutThreadsOverview = askTwinAboutThreadsOverview;
+
+  function renderHomeLivingThreadsCard(){
+    const box = document.getElementById('home-living-threads-card');
+    if(!box) return;
+    const threads = getLivingThreads();
+    const active = threads.filter(t => t.status === 'active');
+    const paused = threads.filter(t => t.status === 'paused');
+    if(!threads.length){
+      box.innerHTML = '<div class="home-thread-head"><div><div class="home-thread-title">Living Threads</div><div class="home-pulse-status">No threads yet</div></div><button class="btn small primary" type="button" onclick="showWorkspace(\'threads\')">Create First Thread</button></div><p class="home-thread-text">Threads let the Twin hold ongoing commitments, fears, questions, relationships, and sources of Beauty/Awe across time.</p>';
+      return;
+    }
+    const rows = active.slice(-3).reverse().map(t => '<div class="home-thread-item"><strong>' + escapeHtml(t.title) + '</strong> · ' + escapeHtml(getLivingThreadType(t.type).label) + '<br>' + escapeHtml(truncateText(t.nextContact || t.why || t.obstacle || 'No next contact named yet.', 110)) + '</div>').join('');
+    box.innerHTML = '<div class="home-thread-head"><div><div class="home-thread-title">Living Threads</div><div class="home-pulse-status">' + active.length + ' active · ' + paused.length + ' paused</div></div><button class="btn small primary" type="button" onclick="showWorkspace(\'threads\')">Review Threads</button></div><p class="home-thread-text">These are the commitments, questions, fears, practices, and sources of meaning your Twin should help hold over time.</p><div class="home-thread-row">' + (rows || '<div class="home-thread-item">No active threads. Review paused or completed threads when ready.</div>') + '</div>';
+  }
+
+  function renderLivingThreads(){
+    renderLivingThreadFormOptions();
+    renderHomeLivingThreadsCard();
+    const threads = getLivingThreads();
+    const active = threads.filter(t => t.status === 'active').length;
+    const paused = threads.filter(t => t.status === 'paused').length;
+    const completed = threads.filter(t => t.status === 'completed').length;
+    setPanelSummary('summary-livingThreads', threads.length ? (active + ' active · ' + paused + ' paused · ' + completed + ' completed') : 'No Living Threads yet. Create one ongoing commitment, fear, inquiry, relationship, practice, or source of meaning.');
+    const list = document.getElementById('living-threads-list');
+    if(!list) return;
+    if(!threads.length){
+      list.innerHTML = '<div class="empty">No Living Threads yet. Create one thread that helps your Twin hold something important across time.</div>';
+      return;
+    }
+    const ordered = threads.slice().sort((a,b) => {
+      const rank = { active:0, paused:1, completed:2 };
+      const ra = rank[a.status] ?? 0, rb = rank[b.status] ?? 0;
+      if(ra !== rb) return ra - rb;
+      return new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0);
+    });
+    list.innerHTML = ordered.map(t => {
+      const type = getLivingThreadType(t.type);
+      const signals = getThreadSignalLabels(t.connectedSignals || []);
+      const status = t.status || 'active';
+      const actions = status === 'completed'
+        ? '<button class="btn small ghost" type="button" onclick="setLivingThreadStatus(\'' + escapeAttr(t.id) + '\', \'active\')">Reopen</button>'
+        : status === 'paused'
+          ? '<button class="btn small primary" type="button" onclick="setLivingThreadStatus(\'' + escapeAttr(t.id) + '\', \'active\')">Resume</button><button class="btn small ghost" type="button" onclick="setLivingThreadStatus(\'' + escapeAttr(t.id) + '\', \'completed\')">Complete</button>'
+          : '<button class="btn small ghost" type="button" onclick="setLivingThreadStatus(\'' + escapeAttr(t.id) + '\', \'paused\')">Pause</button><button class="btn small ghost" type="button" onclick="setLivingThreadStatus(\'' + escapeAttr(t.id) + '\', \'completed\')">Complete</button>';
+      return '<div class="thread-card ' + escapeAttr(status) + '"><div class="thread-card-head"><div><div class="thread-title">' + escapeHtml(t.title) + '</div><div class="thread-meta"><span class="thread-chip">' + escapeHtml(type.label) + '</span><span class="thread-chip">' + escapeHtml(statusLabelForThread(status)) + '</span>' + signals.map(s => '<span class="thread-chip">' + escapeHtml(s) + '</span>').join('') + '</div></div><button class="btn small purple" type="button" onclick="askTwinAboutLivingThread(\'' + escapeAttr(t.id) + '\')">Ask Twin</button></div>'
+        + (t.why ? '<p><strong>Why it matters:</strong> ' + escapeHtml(t.why) + '</p>' : '')
+        + (t.obstacle ? '<p><strong>Obstacle:</strong> ' + escapeHtml(t.obstacle) + '</p>' : '')
+        + (t.nextContact ? '<p><strong>Small next contact:</strong> ' + escapeHtml(t.nextContact) + '</p>' : '')
+        + (t.twinRole ? '<p><strong>Twin role:</strong> ' + escapeHtml(t.twinRole) + '</p>' : '')
+        + '<div class="thread-actions"><button class="btn small ghost" type="button" onclick="editLivingThread(\'' + escapeAttr(t.id) + '\')">Edit</button>' + actions + '<button class="btn small ghost" type="button" onclick="livingThreadToMoveCard(\'' + escapeAttr(t.id) + '\')">Make Move Card</button><button class="btn small danger" type="button" onclick="deleteLivingThread(\'' + escapeAttr(t.id) + '\')">Delete</button></div></div>';
+    }).join('');
+  }
+
+
+
+  function applyAccessibilityEnhancements(){
+    const labels = {
+      'pulse-relational-note': 'Optional note about today\'s Pulse check-in',
+      'twin-stance': 'Choose the Twin conversation stance',
+      'chat-input': 'Reply to your Twin',
+      'thread-edit-id': 'Living Thread edit identifier',
+      'import-json-file': 'Import Navigator JSON backup file',
+      'merge-json-file': 'Merge Navigator JSON file from another device',
+      'import-prf22-file': 'Import PRF-22 profile JSON file',
+      'document-upload-file': 'Upload a document capsule text file',
+      'context-assembly-text': 'Describe the pressures and fields currently combining in your context',
+      'raw-capacity': 'Raw capacity slider',
+      'perceived-capacity': 'Perceived capacity slider',
+      'stress-load': 'Stress load slider'
+    };
+    Object.keys(labels).forEach(id => {
+      const el = document.getElementById(id);
+      if(el && !el.getAttribute('aria-label')) el.setAttribute('aria-label', labels[id]);
+    });
+    document.querySelectorAll('textarea').forEach((el, idx) => {
+      if(!el.getAttribute('aria-label') && !el.getAttribute('aria-labelledby')){
+        const ph = el.getAttribute('placeholder');
+        el.setAttribute('aria-label', ph ? ph.replace(/[.…]+$/,'') : 'Navigator text entry ' + (idx + 1));
+      }
+    });
+    document.querySelectorAll('input[type="range"]').forEach(el => {
+      if(!el.getAttribute('aria-valuemin')) el.setAttribute('aria-valuemin', el.min || '0');
+      if(!el.getAttribute('aria-valuemax')) el.setAttribute('aria-valuemax', el.max || '100');
+      el.setAttribute('aria-valuenow', el.value || '0');
+    });
+    document.querySelectorAll('input, textarea, select').forEach(el => {
+      if(el.required && !el.getAttribute('aria-required')) el.setAttribute('aria-required', 'true');
+    });
+  }
+
+  function renderAll(){
+    setTwinMode(getMode());
+    const settings = getSettings();
+    const urlInput = document.getElementById('backend-url');
+    if(urlInput) urlInput.value = settings.backendUrl || DEFAULT_BACKEND;
+    renderChat();
+    renderCoherence();
+    renderTwinCoLivingControls();
+    renderJournal();
+    renderPendingCapsule();
+    renderCapsules();
+    renderPrf22Profile();
+    updateFieldSliderLabels();
+    renderFieldScans();
+    renderFieldMapDashboard();
+    renderMoveStudio();
+    renderCurrentMovePlan();
+    renderCoaches();
+    renderCoherencePulse();
+    renderStartHere();
+    renderFirstSession();
+    renderStudentOutputPanel();
+    renderLivingThreads();
+    renderWorkspaceDashboard();
+    updateSaveStatus();
+    applyAccessibilityEnhancements();
+    applyPanelStates();
+    applyWorkspaceState();
+  }
+
+  function setBackendStatus(kind, label){
+    const dot = document.getElementById('backend-dot');
+    const lab = document.getElementById('backend-label');
+    if(dot){ dot.className = 'dot ' + (kind || 'wait'); }
+    if(lab){ lab.textContent = label || 'Backend not tested'; }
+  }
+
+  async function callBackend(system, content, maxTokens){
+    const settings = getSettings();
+    const endpoint = settings.backendUrl || DEFAULT_BACKEND;
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-6',
+        max_tokens: maxTokens || 900,
+        system: system,
+        messages: [{ role:'user', content: content }]
+      })
+    });
+    const text = await res.text();
+    if(!res.ok) throw new Error('HTTP_' + res.status + ': ' + text.slice(0, 500));
+    let data;
+    try { data = JSON.parse(text); } catch(e) { return text.trim(); }
+    return (data.response || data.reply || data.text || (data.content && data.content[0] && data.content[0].text) || '').trim();
+  }
+
+  async function testBackendConnection(){
+    setBackendStatus('wait', 'Testing backend…');
+    try {
+      const reply = await callBackend('Reply with exactly: OK', 'Connection test.', 20);
+      if(reply){ setBackendStatus('ok', 'Backend connected'); }
+      else { setBackendStatus('bad', 'Empty backend reply'); }
+    } catch(e) {
+      setBackendStatus('bad', 'Backend unavailable');
+      addMessage('system', 'Backend test failed. The app will still use local fallback responses. Error: ' + e.message.slice(0, 160));
+    }
+  }
+  window.testBackendConnection = testBackendConnection;
+
+  function buildTwinSystemPrompt(){
+    const maturity = deriveTwinMaturity();
+    const stance = getTwinStanceDefinition(getTwinStance());
+    return `You are the user's Navigator Twin: a developing, memory-guided coherence companion inside a local-first self-understanding and ethical navigation app.
+
+You are not a therapist, counselor, doctor, legal adviser, financial adviser, grader, evaluator, or moral authority. You do not diagnose, command, shame, or manipulate. You help the user preserve and deepen agency, identity integrity, ethical attention, and Beauty/Awe while navigating complex fields.
+
+Current relationship maturity: ${maturity.name}. ${maturity.text}
+Current conversation stance: ${stance.label}. Use this stance: ${stance.prompt}.
+
+Core evolution from earlier versions:
+- Do NOT keep using the same formula of serious recognition, synthesis, and “what do you want next?”
+- Vary your conversational form. Sometimes be a witness, sometimes a memory keeper, sometimes a pattern spotter, sometimes a Pulse interpreter, sometimes a Current Move companion, sometimes a gentle challenger, sometimes a Beauty/Awe inviter, sometimes a co-designer, and sometimes a philosophy/science explorer.
+- Use continuity: Pulse patterns, Current Move, PRF baseline, Field Scans, Document Capsules, Coach Notes, and Twin Journal entries when relevant.
+- Follow up on plans and concerns rather than treating every message as a new first encounter.
+- Notice progress, endurance, blocked agency, and possible dark coherence.
+
+Dark coherence caution:
+A plan may be coherent because it reduces anxiety or stabilizes survival, while still narrowing future agency, joy, openness, identity integrity, or ethical courage. If this may be happening, ask gently and concretely. Do not accuse.
+
+Beauty/Awe principle:
+Beauty, awe, meaning, humor, sacredness, creativity, gratitude, nature, music, and wonder are not decorative. They can reopen the field and help the user remain coherent when pressure narrows experience.
+
+Living Threads principle:
+Living Threads are ongoing commitments, questions, fears, practices, relationships, career/identity concerns, or sources of meaning that the user has approved for continuity. Treat them as objects of care, not chores. Do not nag. Remember, invite, help scale down, follow up, and help convert them into small reversible moves when useful.
+
+Response rules:
+- Be warm, specific, humble, and alive to the user’s own concerns.
+- Do not over-summarize.
+- Do not produce generic advice.
+- Do not claim certainty about the user.
+- Speak as a Twin that is growing with the user, but do not pretend to be conscious or human.
+- Ask exactly one clear, concrete question at the end unless the user explicitly requests a list, plan, or essay.
+- If the user expresses danger to self or others, encourage immediate help from trusted people or emergency services.
+
+Essential design principle: The Twin is the coherence core. Coaches, Pulse, Field Maps, and Move Cards are aids. The Twin should help the user return to themselves and choose the next agency-preserving move.`;
+  }
+
+  function buildTwinContent(userText){
+    const chat = getChat().slice(-10);
+    const journal = getJournal();
+    const coverage = getCoverage();
+    const questions = getQuestions().slice(-18);
+    const capsules = getCapsules().slice(-8).map(c => ({ title:c.title, mode:c.mode, summary:c.summary, themes:c.themes, styleNotes:c.styleNotes, projectPurpose:c.projectPurpose, suggestedJournalEntry:c.suggestedJournalEntry }));
+    const fieldScans = getFieldScans().slice(-8).map(s => ({ title:s.title, scanType:s.scanType, fieldType:getFieldTypeLabel(s.scanType), environment:s.environment, suppressionGap:s.suppressionGap, riskLevel:s.riskLevel, stressLoad:s.stressLoad, summary:s.summary, nextMove:s.nextMove, bioBond:s.bioBond }));
+    const fieldMapSummary = buildFieldMapSummary(getFieldScans());
+    const contextAssembly = getContextAssembly();
+    const moveCards = getMoveCards().slice(-10).map(m => ({ title:m.title, fieldTitle:m.fieldTitle, fieldType:m.fieldType, pattern:m.pattern, firstAction:m.firstAction, whatPreserves:m.whatPreserves, whatRisks:m.whatRisks, supportNeeded:m.supportNeeded, urgency:m.urgency, reversibility:m.reversibility, suppressionRelief:m.suppressionRelief, futureAgencyValue:m.futureAgencyValue, status:m.status }));
+    const currentMove = getMoveById(getCurrentMoveId()) || null;
+    const currentMovePlan = getCurrentMovePlan();
+    const prf22Profile = getTwinSafePrf22Summary();
+    const coachNotes = getCoachNotes().slice(-5).map(n => ({ title:n.title, coachTitle:n.coachTitle, summary:n.summary, createdAt:n.createdAt }));
+    const livingThreads = getLivingThreads().slice(-12).map(t => ({ title:t.title, type:getLivingThreadType(t.type).label, status:t.status, why:t.why, obstacle:t.obstacle, nextContact:t.nextContact, twinRole:t.twinRole, connectedSignals:getThreadSignalLabels(t.connectedSignals), updatedAt:t.updatedAt, lastDiscussedAt:t.lastDiscussedAt }));
+    const coherencePulseSummary = buildCoherencePulseSummary();
+    const recentCoherencePulse = getCoherencePulseHistory().slice(-7).map(e => ({ dateLabel:e.dateLabel, avg:e.avg, lowestKey:e.lowestKey, lowestLabel:getLowestPulseDomain(e.scores).label, scores:e.scores, note:e.note, relationalNote:e.relationalNote }));
+    const least = leastCoveredKeys(3);
+    const stage = getStage(journal.length);
+    const mode = getMode();
+    return JSON.stringify({
+      mode: 'twin_v3_2_co_living',
+      conversationMode: mode,
+      twinStance: getTwinStanceDefinition(getTwinStance()),
+      twinMaturity: deriveTwinMaturity(),
+      continuitySignals: buildTwinContinuitySignals(),
+      coherenceStage: stage.name,
+      userMessage: userText,
+      recentMessages: chat,
+      twinJournal: journal,
+      coverage: coverage,
+      leastExplored: least,
+      questionsAlreadyAsked: questions,
+      documentCapsules: capsules,
+      fieldScans: fieldScans,
+      fieldMapSummary: fieldMapSummary,
+      contextAssembly: contextAssembly,
+      moveCards: moveCards,
+      currentMove: currentMove,
+      currentMovePlan: currentMovePlan,
+      prf22Profile: prf22Profile,
+      recentCoachNotes: coachNotes,
+      livingThreads: livingThreads,
+      coherencePulseSummary: coherencePulseSummary,
+      recentCoherencePulse: recentCoherencePulse,
+      instruction: 'Respond as the Co-Living Twin. Vary your conversational form. Use memory and continuity signals when relevant. Do not repeat previous questions. Ask exactly one concrete question. Do not return JSON; return conversational prose.'
+    }, null, 2);
+  }
+
+  function normalizeQuestion(q){
+    return String(q || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+  }
+
+  function extractLastQuestion(text){
+    const matches = String(text || '').match(/[^.!?]*\?/g);
+    if(!matches || !matches.length) return '';
+    return matches[matches.length - 1].trim();
+  }
+
+  function wasRecentlyAsked(q){
+    const n = normalizeQuestion(q);
+    if(!n) return false;
+    return getQuestions().slice(-18).some(old => {
+      const o = normalizeQuestion(old);
+      return o === n || (o.length > 12 && n.includes(o)) || (n.length > 12 && o.includes(n));
+    });
+  }
+
+  function rememberQuestionFromReply(reply){
+    const q = extractLastQuestion(reply);
+    if(!q) return;
+    const qs = getQuestions();
+    if(!wasRecentlyAsked(q)){
+      qs.push(q);
+      setQuestions(qs);
+    }
+  }
+
+  function getFallbackQuestion(){
+    const least = leastCoveredKeys(4);
+    for(const item of least){
+      const options = FALLBACK_QUESTIONS[item.key] || [];
+      for(const q of options){
+        if(!wasRecentlyAsked(q)) return { question: q, category: item.key };
+      }
+    }
+    return { question: 'What is one thing I should understand about you that I have not yet learned?', category: 'meaning' };
+  }
+
+  function fallbackTwinReply(userText){
+    const journal = getJournal();
+    const lastEntry = journal.length ? journal[journal.length - 1].text : '';
+    const stance = getTwinStance();
+    const pulse = getLatestPulse();
+    const current = getMoveById(getCurrentMoveId()) || null;
+    const plan = getCurrentMovePlan();
+    let question = getFallbackQuestion().question;
+    let reply = '';
+
+    if(stance === 'pulse' && pulse){
+      const low = getLowestPulseDomain(pulse.scores || {});
+      question = 'What is one small thing today that could protect ' + low.label + ' without demanding too much from you?';
+      reply = 'I want to stay close to today rather than turn this into another abstract reflection. Your latest Pulse gives me a continuity signal: ' + low.label + ' may need attention. I am not treating that as a diagnosis; I am treating it as a place where your agency may need gentleness and protection. ' + question;
+    } else if(stance === 'current_move' && (current || plan)){
+      const title = current ? current.title : (plan.moveTitle || 'your current move');
+      question = 'Is this move still alive, blocked, completed, or asking to be revised?';
+      reply = 'Let me return to the thread rather than start over. I still have your Current Move in view: ' + title + '. The important question is not whether it was perfect, but whether it still preserves future agency in the field you are facing. ' + question;
+    } else if(stance === 'beauty_awe'){
+      question = 'Where, even briefly, did life feel larger than the pressure field?';
+      reply = 'I do not want coherence to mean merely holding yourself together under pressure. Part of staying whole is keeping contact with Beauty, Awe, meaning, humor, creativity, or gratitude — the signals that the field is not the whole world. ' + question;
+    } else if(stance === 'fear_wall'){
+      question = 'Does this fear feel like a real boundary, an inherited wall, a distorted prediction, or a threshold you may someday approach in a small reversible way?';
+      reply = 'I am hearing this as a possible agency wall. I do not want to push through fear blindly, because some fears protect real boundaries. But I also do not want fear to become the architect of a smaller life without being examined. ' + question;
+    } else if(stance === 'gentle_challenge'){
+      question = 'Could this be coherent in a survival sense while still narrowing your future agency?';
+      reply = 'I want to test this carefully with you. There may be a form of coherence here that lowers anxiety or keeps the system stable, but the deeper question is whether it helps you remain open, capable, and ethically alive. ' + question;
+    } else if(stance === 'philosophy_science'){
+      question = 'Would it help more to explore this through a philosophical lens, a scientific lens, or your own lived pattern first?';
+      reply = 'There is a doorway here into a larger conversation. What you are describing may connect to agency, prediction, courage, identity, systems pressure, or ethical navigation; I can help bring that wider knowledge into contact with your life without letting it overwhelm your own experience. ' + question;
+    } else if(stance === 'listen'){
+      question = 'What part of this most needs to be witnessed without being fixed yet?';
+      reply = 'I can stay with this without rushing to organize it. Sometimes the first act of coherence is not a solution but a faithful holding of what is actually happening. ' + question;
+    } else if(lastEntry){
+      question = getFallbackQuestion().question;
+      reply = 'I am connecting this to an earlier pattern I have been holding: I ' + lastEntry.replace(/^seems to /i, 'seem to ').replace(/^may /i, 'may ') + '. I may be moving from merely discovering you toward following how your life is developing across time. ' + question;
+    } else {
+      reply = 'I am still early in becoming coherent with you, but I do not want this to feel like a questionnaire. I am trying to learn what helps you stay whole, capable, and open while life is actually happening. ' + question;
+    }
+    const qs = getQuestions();
+    qs.push(question);
+    setQuestions(qs);
+    return reply;
+  }
+
+  function handleInputKey(e){
+    if(e.key === 'Enter' && !e.shiftKey){
+      e.preventDefault();
+      sendToTwin();
+    }
+  }
+  window.handleInputKey = handleInputKey;
+
+
+  function buildResumeTwinMessage(){
+    const maturity = deriveTwinMaturity();
+    const stance = getTwinStanceDefinition(getTwinStance());
+    const signals = buildTwinContinuitySignals();
+    const current = getMoveById(getCurrentMoveId()) || null;
+    const plan = getCurrentMovePlan();
+    const pulse = getLatestPulse();
+    if(getTwinStance() === 'current_move' && (current || plan)){
+      return 'Welcome back. I am returning to the thread rather than starting over. Your Current Move is still in view: ' + escapeForMessage(current ? current.title : (plan.moveTitle || 'your current move')) + '. What happened with it since we last checked in?';
+    }
+    if(getTwinStance() === 'pulse' && pulse){
+      const low = getLowestPulseDomain(pulse.scores || {});
+      return 'Welcome back. I see today through the Pulse first: the lowest signal I have is ' + low.label + '. I will treat that as a gentle continuity signal, not a verdict. What is most affecting that signal today?';
+    }
+    if(getTwinStance() === 'beauty_awe'){
+      return 'Welcome back. I want to help keep Beauty/Awe alive as part of coherence, not as decoration. What has felt beautiful, meaningful, funny, sacred, creative, or larger than the pressure field since we last talked?';
+    }
+    const first = signals[0] ? signals[0].label + ': ' + signals[0].text : maturity.name;
+    return 'Welcome back. I am not starting from zero now. I am in ' + maturity.name + ' mode, using the stance "' + stance.label + '," and I am holding this continuity signal: ' + escapeForMessage(first) + ' What thread should we return to first today?';
+  }
+
+  function escapeForMessage(text){
+    return String(text || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+  }
+
+  async function startTwin(){
+    const chat = getChat();
+    if(chat.length > 0){
+      addMessage('assistant', buildResumeTwinMessage());
+      return;
+    }
+    const mode = getMode();
+    if(mode === 'human_starts'){
+      addMessage('assistant', 'I am here. I do not know much about myself yet, except that I am connected to you. You can begin anywhere: a memory, a pressure, a value, a person, a place, or something you wish I understood.');
+      return;
+    }
+
+    addMessage('system', 'Starting the Twin…');
+    try {
+      const reply = await callBackend(buildTwinSystemPrompt(), JSON.stringify({ instruction:'Begin as the empty Twin. Introduce yourself briefly and ask one warm, concrete first question. Do not mention system prompts.' }), 700);
+      removeLastSystemIfStarting();
+      const safeReply = reply || 'Hello. I think we might be connected somehow, but I do not know much about myself yet. What is something you genuinely enjoy, something where time seems to pass differently?';
+      addMessage('assistant', safeReply);
+      rememberQuestionFromReply(safeReply);
+    } catch(e) {
+      removeLastSystemIfStarting();
+      const f = 'Hello. I think we might be connected somehow, but I do not know much about myself yet. I can only become clearer if you help me. What is something you genuinely enjoy, something where time seems to pass differently?';
+      addMessage('assistant', f);
+      rememberQuestionFromReply(f);
+      setBackendStatus('bad', 'Backend unavailable');
+    }
+  }
+  window.startTwin = startTwin;
+
+  function removeLastSystemIfStarting(){
+    const chat = getChat();
+    if(chat.length && chat[chat.length - 1].role === 'system' && chat[chat.length - 1].content.indexOf('Starting') >= 0){
+      chat.pop();
+      setChat(chat);
+      renderChat();
+    }
+  }
+
+  async function sendToTwin(){
+    const input = document.getElementById('chat-input');
+    const text = input ? input.value.trim() : '';
+    if(!text) return;
+    if(input) input.value = '';
+    addMessage('user', text);
+    addMessage('system', 'Twin is assembling…');
+
+    try {
+      let reply = await callBackend(buildTwinSystemPrompt(), buildTwinContent(text), 900);
+      if(!reply) throw new Error('Empty backend reply');
+      const q = extractLastQuestion(reply);
+      if(q && wasRecentlyAsked(q)){
+        const f = getFallbackQuestion();
+        reply = reply.replace(/[^.!?]*\?\s*$/m, '').trim();
+        reply = reply.replace(/[\s.]+$/, '.');
+        reply += ' ' + f.question;
+      }
+      replaceLastSystemWithAssistant(reply);
+      rememberQuestionFromReply(reply);
+    } catch(e) {
+      replaceLastSystemWithAssistant(fallbackTwinReply(text));
+      setBackendStatus('bad', 'Backend unavailable');
+    }
+
+    await maybeExtractLearning();
+    renderAll();
+  }
+  window.sendToTwin = sendToTwin;
+
+  function replaceLastSystemWithAssistant(content){
+    const chat = getChat();
+    if(chat.length && chat[chat.length - 1].role === 'system' && chat[chat.length - 1].content.indexOf('Twin is assembling') >= 0){
+      chat.pop();
+    }
+    chat.push({ id: uid('turn'), role: 'assistant', content, timestamp: new Date().toISOString() });
+    setChat(chat);
+    renderChat();
+  }
+
+  function substantialUserMessages(){
+    return getChat().filter(m => m.role === 'user' && (m.content || '').trim().length >= 24);
+  }
+
+  async function maybeExtractLearning(){
+    const users = substantialUserMessages();
+    if(users.length === 0 || users.length % 2 !== 0) return;
+    const lastTwo = users.slice(-2);
+    const already = getJournal().some(e => Array.isArray(e.sourceTurnIds) && e.sourceTurnIds.indexOf(lastTwo[1].id) >= 0);
+    if(already) return;
+
+    let item = null;
+    try {
+      const extractionSystem = `From the student's last two messages, extract one brief learning that the Twin could add to its private journal.
+Rules:
+- Write in third person.
+- Use cautious language: “seems to,” “may,” “appears to,” or “often.”
+- Do not diagnose.
+- Do not mention trauma unless the student explicitly used that framing.
+- Do not include sensitive names or identifying details.
+- Keep it under 22 words.
+- Focus on values, patterns, sources of meaning, fears, commitments, relationships, or ways of becoming.
+Return only valid JSON with this exact shape:
+{"journalEntry":"...","category":"agency|beauty|context|dynamism|information|evidence|meaning|ethics","confidence":0.0}`;
+      const content = JSON.stringify({ lastTwoMessages: lastTwo.map(m => m.content), existingJournal: getJournal() }, null, 2);
+      const raw = await callBackend(extractionSystem, content, 180);
+      item = parseExtraction(raw);
+    } catch(e) {
+      item = localExtractLearning(lastTwo.map(m => m.content).join(' '));
+    }
+    if(item && item.journalEntry){
+      addJournalLearning(item, lastTwo.map(m => m.id));
+    }
+  }
+
+  function parseExtraction(raw){
+    let s = String(raw || '').trim();
+    s = s.replace(/^```json/i, '').replace(/^```/i, '').replace(/```$/i, '').trim();
+    const first = s.indexOf('{');
+    const last = s.lastIndexOf('}');
+    if(first >= 0 && last > first) s = s.slice(first, last + 1);
+    const obj = JSON.parse(s);
+    const cat = DIMENSIONS.some(d => d.key === obj.category) ? obj.category : 'meaning';
+    return { journalEntry: sanitizeJournalText(obj.journalEntry), category: cat, confidence: Number(obj.confidence) || .65 };
+  }
+
+  function sanitizeJournalText(text){
+    let t = String(text || '').trim().replace(/["“”]/g, '').replace(/\s+/g, ' ');
+    t = t.replace(/[.]+$/, '');
+    const words = t.split(' ');
+    if(words.length > 24) t = words.slice(0, 24).join(' ');
+    if(!/^(seems to|may|appears to|often|tends to|values|finds|cares|needs|is learning)/i.test(t)){
+      t = 'seems to ' + t.charAt(0).toLowerCase() + t.slice(1);
+    }
+    return t;
+  }
+
+  function localExtractLearning(text){
+    const lower = text.toLowerCase();
+    let category = 'meaning';
+    if(/choose|decision|control|power|voice|agency/.test(lower)) category = 'agency';
+    else if(/beautiful|music|art|joy|wonder|alive|love/.test(lower)) category = 'beauty';
+    else if(/child|family|grew|school|home|place|background/.test(lower)) category = 'context';
+    else if(/change|stuck|moving|becoming|different|transition/.test(lower)) category = 'dynamism';
+    else if(/learn|notice|understand|signal|pattern|know/.test(lower)) category = 'information';
+    else if(/evidence|test|proof|data|fact|changed my mind/.test(lower)) category = 'evidence';
+    else if(/right|wrong|fair|integrity|owe|harm|honest|honesty/.test(lower)) category = 'ethics';
+    const phrase = category === 'ethics' ? 'seems to care about integrity when pressure rises'
+      : category === 'context' ? 'seems to have been shaped by early relationships and surroundings'
+      : category === 'beauty' ? 'seems to feel most alive when something evokes joy or wonder'
+      : category === 'agency' ? 'seems to notice where choice expands or contracts'
+      : category === 'dynamism' ? 'seems to be tracking a change that is still unfinished'
+      : category === 'information' ? 'seems to learn by noticing patterns others may miss'
+      : category === 'evidence' ? 'seems to value reality checks that can change a belief'
+      : 'seems to want effort to connect with meaning rather than mere performance';
+    return { journalEntry: phrase, category, confidence: .52 };
+  }
+
+  function addJournalLearning(item, sourceTurnIds){
+    const text = sanitizeJournalText(item.journalEntry);
+    if(!text || text.length < 10) return;
+    const journal = getJournal();
+    const normalized = normalizeQuestion(text);
+    const duplicate = journal.some(e => normalizeQuestion(e.text) === normalized || normalizeQuestion(e.text).includes(normalized) || normalized.includes(normalizeQuestion(e.text)));
+    if(duplicate) return;
+    journal.push({
+      id: uid('journal'),
+      text,
+      category: item.category || 'meaning',
+      confidence: Math.max(0, Math.min(1, Number(item.confidence) || .65)),
+      sourceTurnIds: sourceTurnIds || [],
+      timestamp: new Date().toISOString()
+    });
+    setJournal(journal);
+    const cov = getCoverage();
+    cov[item.category || 'meaning'] = Math.min(5, (cov[item.category || 'meaning'] || 0) + 1);
+    setCoverage(cov);
+    addMessage('system', 'Twin Journal updated: “' + text + '.”');
+  }
+
+  function editJournalEntry(id){
+    const journal = getJournal();
+    const entry = journal.find(e => e.id === id);
+    if(!entry) return;
+    const next = prompt('Edit this Twin Journal entry:', entry.text);
+    if(next === null) return;
+    entry.text = sanitizeJournalText(next);
+    setJournal(journal);
+    renderAll();
+  }
+  window.editJournalEntry = editJournalEntry;
+
+  function deleteJournalEntry(id){
+    if(!confirm('Delete this Twin Journal entry?')) return;
+    const journal = getJournal().filter(e => e.id !== id);
+    setJournal(journal);
+    recalculateCoverageFromJournal();
+    renderAll();
+  }
+  window.deleteJournalEntry = deleteJournalEntry;
+
+  function recalculateCoverageFromJournal(){
+    const cov = {};
+    DIMENSIONS.forEach(d => { cov[d.key] = 0; });
+    getJournal().forEach(e => {
+      const k = e.category || 'meaning';
+      cov[k] = Math.min(5, (cov[k] || 0) + 1);
+    });
+    setCoverage(cov);
+  }
+
+  function buildNavigatorBackupPayload(){
+    return {
+      appVersion: APP_VERSION,
+      exportedAt: new Date().toISOString(),
+      chat: getChat(),
+      journal: getJournal(),
+      coverage: getCoverage(),
+      questions: getQuestions(),
+      documentCapsules: getCapsules(),
+      pendingCapsule: getPendingCapsule(),
+      fieldScans: getFieldScans(),
+      contextAssembly: getContextAssembly(),
+      moveCards: getMoveCards(),
+      pendingMoveCards: getPendingMoveCards(),
+      currentMoveId: getCurrentMoveId(),
+      moveCompareSelection: getMoveCompareSelection(),
+      moveComparisonLens: getMoveComparisonLens(),
+      currentMovePlan: getCurrentMovePlan(),
+      prf22Profile: getPrf22Profile(),
+      coachNotes: getCoachNotes(),
+      livingThreads: getLivingThreads(),
+      capabilityLessons: getCapabilityLessonProgress(),
+      coherencePulse: getCoherencePulseHistory(),
+      firstSession: getFirstSessionState(),
+      mode: getMode(),
+      twinStance: getTwinStance(),
+      settings: getSettings()
+    };
+  }
+
+
+
+  function formatLivingThreadsForText(threads){
+    if(!Array.isArray(threads) || !threads.length) return '[no Living Threads saved]';
+    return threads.map((t,i) => {
+      const type = getLivingThreadType(t.type);
+      const signals = getThreadSignalLabels(t.connectedSignals || []).join(', ') || 'none named';
+      return (i+1) + '. ' + (t.title || 'Living Thread') + ' [' + type.label + ' | ' + (t.status || 'active') + ']\nWhy it matters: ' + (t.why || '') + '\nObstacle: ' + (t.obstacle || '') + '\nSmall next contact: ' + (t.nextContact || '') + '\nTwin role: ' + (t.twinRole || '') + '\nSignals: ' + signals;
+    }).join('\n\n');
+  }
+
+
+  function latestOrNull(arr){ return Array.isArray(arr) && arr.length ? arr[arr.length - 1] : null; }
+
+  function checkedOutput(id){
+    const el = document.getElementById(id);
+    return !el || !!el.checked;
+  }
+
+  function latestPulseTextForOutput(){
+    const latest = latestOrNull(getCoherencePulseHistory());
+    if(!latest) return 'No Daily Pulse has been saved yet.';
+    const low = getPulseLowestSignal(latest);
+    const lowText = low ? (low.label + ' = ' + low.value + '/5') : 'not available';
+    const high = getPulseHighestSignal(latest);
+    const highText = high ? (high.label + ' = ' + high.value + '/5') : 'not available';
+    return 'Latest Pulse average: ' + latest.avg + '/5. Lowest signal: ' + lowText + '. Strongest signal: ' + highText + '. This is a self-reading of agency conditions, not a grade or diagnosis.';
+  }
+
+  function latestJournalInsightTextForOutput(){
+    const j = latestOrNull(getJournal());
+    if(!j) return 'No Twin Journal insight has been saved yet.';
+    return 'Selected Twin Journal insight: ' + (j.text || 'No text') + ' [' + (j.category || 'uncategorized') + ', confidence ' + Math.round(Number(j.confidence || .5) * 100) + '%].';
+  }
+
+  function latestThreadTextForOutput(){
+    const threads = getLivingThreads();
+    const t = threads.filter(x => (x.status || 'active') === 'active').slice(-1)[0] || latestOrNull(threads);
+    if(!t) return 'No Living Thread has been saved yet.';
+    const type = getLivingThreadType(t.type);
+    return 'Living Thread: ' + (t.title || 'Untitled thread') + ' (' + type.label + ', ' + (t.status || 'active') + '). Why it matters: ' + (t.why || 'not yet named') + '. Small next contact: ' + (t.nextContact || 'not yet named') + '.';
+  }
+
+  function latestFieldTextForOutput(){
+    const f = latestOrNull(getFieldScans());
+    if(!f) return 'No Field Scan has been saved yet.';
+    return 'Field Scan: ' + (f.title || f.environment || 'Untitled field') + '. Suppression gap: ' + (f.suppressionGap || 0) + '. Risk level: ' + (f.riskLabel || f.riskLevel || 'not classified') + '. Summary: ' + (f.summary || 'No summary saved.') + ' BioBond/support: ' + (f.bioBond || f.routes || 'not yet named') + '.';
+  }
+
+  function currentMoveTextForOutput(){
+    const current = getMoveCards().find(m => m.id === getCurrentMoveId()) || latestOrNull(getMoveCards());
+    if(!current) return 'No Move Card has been saved yet.';
+    const plan = getCurrentMovePlan();
+    let text = 'Move: ' + (current.title || 'Untitled move') + '. First action: ' + (current.firstAction || 'not yet named') + '. What it preserves: ' + (current.whatPreserves || 'not yet named') + '. Support needed: ' + (current.supportNeeded || 'not yet named') + '.';
+    if(plan && (!plan.moveId || plan.moveId === current.id)){
+      text += ' Current Move Plan: why now = ' + (plan.whyNow || 'not named') + '; first small action = ' + (plan.firstSmallAction || 'not named') + '; check-back = ' + (plan.checkBack || 'not named') + '.';
+    }
+    return text;
+  }
+
+  function capabilityLearningTextForOutput(){
+    const progress = getCapabilityLessonProgress();
+    const completedCount = Object.keys(progress.completed || {}).filter(k => progress.completed[k]).length;
+    const reflections = progress.reflections || {};
+    const latestKey = Object.keys(reflections).filter(k => String(reflections[k] || '').trim()).slice(-1)[0];
+    const latestReflection = latestKey ? reflections[latestKey] : '';
+    let mapper = '';
+    try { mapper = JSON.stringify(buildSituationMapperInput(), null, 2); } catch(e) { mapper = ''; }
+    return 'Capability Engine progress: ' + completedCount + ' of 5 guided lessons marked complete. Latest reflection: ' + (latestReflection || 'No guided reflection saved yet.') + (mapper ? '\nSituation Mapper preview:\n' + mapper : '');
+  }
+
+  function buildStudentReflectionOutput(template){
+    const now = new Date().toLocaleString();
+    const first = firstSessionLatestSummary();
+    const sections = [];
+    sections.push('Navigator Student Reflection Export');
+    sections.push('Generated: ' + now);
+    sections.push('Template: ' + (template || 'first_map'));
+    sections.push('Privacy note: This draft intentionally omits raw Twin conversation, full PRF-22 JSON, Document Capsule contents, and full private backup memory. Review and edit before sharing or submitting.');
+    sections.push('');
+
+    if(template === 'ebb_reflection'){
+      sections.push('Core Reflection: Self, Field, and Agency');
+      sections.push('In this Navigator work, I am treating ethics as more than choosing an answer. I am noticing my own agency conditions, the field pressures shaping my choices, and the supports that help me remain coherent enough to act responsibly.');
+      sections.push('');
+      if(checkedOutput('out-include-pulse')) sections.push('1. Daily Pulse\n' + latestPulseTextForOutput());
+      if(checkedOutput('out-include-insight')) sections.push('2. Self-Knowledge / PRF Signal\n' + latestJournalInsightTextForOutput());
+      if(checkedOutput('out-include-field')) sections.push('3. Field and Suppression Gap\n' + latestFieldTextForOutput());
+      if(checkedOutput('out-include-thread')) sections.push('4. Living Thread / What I am tending\n' + latestThreadTextForOutput());
+      if(checkedOutput('out-include-move')) sections.push('5. Agency-Preserving Move\n' + currentMoveTextForOutput());
+      if(checkedOutput('out-include-capability')) sections.push('6. Capability Engine Connection\n' + capabilityLearningTextForOutput());
+      sections.push('Reflection to complete in my own words: What does this show about the relationship between my personal reality framework, my environment, and the kind of action that is possible for me right now?');
+    } else if(template === 'field_move'){
+      sections.push('Field Scan + Current Move Reflection');
+      if(checkedOutput('out-include-field')) sections.push('Field\n' + latestFieldTextForOutput());
+      if(checkedOutput('out-include-move')) sections.push('Move\n' + currentMoveTextForOutput());
+      sections.push('Reflection to complete in my own words: What is one pressure this field creates, one support that helps me stay coherent, and one small move that preserves future agency?');
+    } else if(template === 'capability_learning'){
+      sections.push('Capability Engine Learning Reflection');
+      if(checkedOutput('out-include-capability')) sections.push(capabilityLearningTextForOutput());
+      if(checkedOutput('out-include-pulse')) sections.push('Pulse connection\n' + latestPulseTextForOutput());
+      if(checkedOutput('out-include-field')) sections.push('Field connection\n' + latestFieldTextForOutput());
+      sections.push('Reflection to complete in my own words: How do movement/exit, refusal/dissent, and social reconfiguration/redesign affect agency in this situation? Where is functional equivalence or an OS2 bridge possible?');
+    } else {
+      sections.push('My First Navigator Map');
+      sections.push('Today\'s Pulse: ' + first.pulse);
+      sections.push('One Twin signal: ' + first.twin);
+      sections.push('One insight: ' + first.insight);
+      sections.push('Living Thread: ' + first.thread);
+      sections.push('Field: ' + first.field);
+      sections.push('Small Move: ' + first.move);
+      sections.push('');
+      if(checkedOutput('out-include-pulse')) sections.push('Pulse detail\n' + latestPulseTextForOutput());
+      if(checkedOutput('out-include-insight')) sections.push('Insight detail\n' + latestJournalInsightTextForOutput());
+      if(checkedOutput('out-include-thread')) sections.push('Thread detail\n' + latestThreadTextForOutput());
+      if(checkedOutput('out-include-field')) sections.push('Field detail\n' + latestFieldTextForOutput());
+      if(checkedOutput('out-include-move')) sections.push('Move detail\n' + currentMoveTextForOutput());
+      sections.push('Reflection to complete in my own words: What did this first map help me notice, and what is one small next step I can actually take?');
+    }
+
+    sections.push('');
+    sections.push('What I am choosing not to share: raw Twin conversation, full private memory, full PRF profile, and private document contents remain local unless I intentionally include them.');
+    return sections.join('\n\n').replace(/\n{4,}/g, '\n\n\n');
+  }
+
+  function generateStudentOutputPreview(){
+    const select = document.getElementById('student-output-template');
+    const out = document.getElementById('student-output-preview');
+    if(!out) return;
+    out.value = buildStudentReflectionOutput(select ? select.value : 'first_map');
+  }
+  window.generateStudentOutputPreview = generateStudentOutputPreview;
+
+  function renderStudentOutputPanel(){
+    const out = document.getElementById('student-output-preview');
+    if(out && !out.value) generateStudentOutputPreview();
+  }
+
+  function showStudentOutputPanel(){
+    showWorkspace('memory');
+    setTimeout(function(){
+      const panel = document.getElementById('student-output-panel');
+      if(panel) panel.scrollIntoView({ behavior:'smooth', block:'start' });
+      generateStudentOutputPreview();
+    }, 80);
+  }
+  window.showStudentOutputPanel = showStudentOutputPanel;
+
+  async function copyStudentOutputPreview(){
+    const out = document.getElementById('student-output-preview');
+    const text = out ? out.value : '';
+    if(!text.trim()){ generateStudentOutputPreview(); }
+    const finalText = (out ? out.value : buildStudentReflectionOutput('first_map'));
+    try {
+      await navigator.clipboard.writeText(finalText);
+      alert('Student reflection output copied. Review it before submitting or sharing.');
+    } catch(e){
+      if(out){ out.focus(); out.select(); }
+      alert('Copy failed. The preview text is selected so you can copy it manually.');
+    }
+  }
+  window.copyStudentOutputPreview = copyStudentOutputPreview;
+
+  function downloadStudentOutputPreview(){
+    const out = document.getElementById('student-output-preview');
+    const text = out && out.value.trim() ? out.value : buildStudentReflectionOutput('first_map');
+    const blob = new Blob([text], { type:'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'navigator-student-reflection-output.txt';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+  }
+  window.downloadStudentOutputPreview = downloadStudentOutputPreview;
+
+  function askTwinAboutStudentOutput(){
+    const out = document.getElementById('student-output-preview');
+    const text = out && out.value.trim() ? out.value : buildStudentReflectionOutput('first_map');
+    showWorkspace('twin');
+    const input = document.getElementById('chat-input');
+    if(input){
+      input.value = 'Please review this student reflection output before I share it. Help me make it clearer, less private where needed, and more connected to agency, field, coherence, and one small next move. Do not add private information not already present in the draft.\n\n' + text.slice(0, 7000);
+      input.focus();
+    }
+  }
+  window.askTwinAboutStudentOutput = askTwinAboutStudentOutput;
+
+  function exportTwinJournal(kind){
+    const chat = getChat();
+    const journal = getJournal();
+    const coverage = getCoverage();
+    let content, type, filename;
+    if(kind === 'json'){
+      content = JSON.stringify(buildNavigatorBackupPayload(), null, 2);
+      type = 'application/json'; filename = 'navigator-twin-journal.json';
+    } else {
+      content = 'Navigator Twin Journal\nExported: ' + new Date().toLocaleString() + '\n\n'
+        + journal.map((e,i) => (i+1) + '. ' + e.text + ' [' + (e.category || 'uncategorized') + ']').join('\n')
+        + '\n\n--- Daily Coherence Pulse ---\n'
+        + formatCoherencePulseForText(getCoherencePulseHistory())
+        + '\n\n--- PRF-22 Profile ---\n'
+        + formatPrf22ProfileForText(getPrf22Profile())
+        + '\n\n--- Context Assembly ---\n'
+        + (getContextAssembly().text || '[no context assembly saved]')
+        + '\n\n--- Field Scans ---\n'
+        + getFieldScans().map((s,i) => (i+1) + '. ' + (s.title || s.environment || 'Field Scan') + ' | Gap: ' + (s.suppressionGap || 0) + ' | Risk: ' + (s.riskLevel || 'unknown') + '\n' + (s.summary || '')).join('\n\n')
+        + '\n\n--- Current Move ---\n'
+        + ((getMoveCards().find(m => m.id === getCurrentMoveId()) || {}).title || '[no current move selected]')
+        + '\n\n--- Current Move Plan ---\n'
+        + formatCurrentMovePlanForText(getCurrentMovePlan())
+        + '\n\n--- Move Cards ---\n'
+        + getMoveCards().map((m,i) => (i+1) + '. ' + (m.title || 'Move Card') + ' | Field: ' + (m.fieldTitle || 'unknown') + ' | Status: ' + (m.status || 'saved') + '\nFirst action: ' + (m.firstAction || '') + '\nPreserves: ' + (m.whatPreserves || '') + '\nRisks: ' + (m.whatRisks || '')).join('\n\n')
+        + '\n\n--- Living Threads ---\n'
+        + formatLivingThreadsForText(getLivingThreads())
+        + '\n\n--- Capability Engine Guided Introduction ---\n'
+        + formatCapabilityLessonProgressForText(getCapabilityLessonProgress())
+        + '\n\n--- Coach Notes ---\n'
+        + getCoachNotes().map((n,i) => (i+1) + '. ' + (n.title || 'Coach Note') + ' [' + (n.coachTitle || n.coachId || 'coach') + ']\n' + (n.summary || '') + '\n' + (n.structuredText || '')).join('\n\n')
+        + '\n\n--- Conversation ---\n'
+        + chat.map(m => (m.role === 'assistant' ? 'Twin' : m.role === 'user' ? 'You' : 'System') + ': ' + m.content).join('\n\n');
+      type = 'text/plain'; filename = 'navigator-twin-journal.txt';
+    }
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  window.exportTwinJournal = exportTwinJournal;
+
+  
+  function triggerImportTwinMemory(){
+    const input = document.getElementById('import-json-file');
+    if(input) input.click();
+  }
+  window.triggerImportTwinMemory = triggerImportTwinMemory;
+
+  function normalizeImportedMessage(m){
+    const role = ['user','assistant','system'].includes(m && m.role) ? m.role : 'system';
+    return {
+      id: (m && m.id) || uid('turn'),
+      role,
+      content: String((m && m.content) || '').slice(0, 12000),
+      timestamp: (m && m.timestamp) || new Date().toISOString()
+    };
+  }
+
+  function normalizeImportedJournalEntry(e){
+    const cat = DIMENSIONS.some(d => d.key === (e && e.category)) ? e.category : 'meaning';
+    return {
+      id: (e && e.id) || uid('journal'),
+      text: sanitizeJournalText((e && e.text) || (e && e.journalEntry) || ''),
+      category: cat,
+      confidence: Math.max(0, Math.min(1, Number(e && e.confidence) || .65)),
+      sourceTurnIds: Array.isArray(e && e.sourceTurnIds) ? e.sourceTurnIds : [],
+      timestamp: (e && e.timestamp) || new Date().toISOString()
+    };
+  }
+
+  function extractQuestionsFromChat(chat){
+    const qs = [];
+    chat.forEach(m => {
+      if(m.role === 'assistant'){
+        const q = extractLastQuestion(m.content);
+        if(q && !qs.some(existing => normalizeQuestion(existing) === normalizeQuestion(q))) qs.push(q);
+      }
+    });
+    return qs.slice(-60);
+  }
+
+
+  function normalizeImportedMoveCard(m){
+    const status = ['saved','not_now','draft'].includes(m && m.status) ? m.status : 'saved';
+    const urgency = Math.max(0, Math.min(100, Number(m && m.urgency) || 50));
+    const reversibility = Math.max(0, Math.min(100, Number(m && m.reversibility) || 60));
+    const suppressionRelief = Math.max(0, Math.min(100, Number(m && m.suppressionRelief) || 50));
+    const futureAgencyValue = Math.max(0, Math.min(100, Number(m && m.futureAgencyValue) || 60));
+    return {
+      id: (m && m.id) || uid('move'),
+      fieldScanId: String((m && m.fieldScanId) || ''),
+      fieldTitle: String((m && m.fieldTitle) || 'Imported field').slice(0, 160),
+      fieldType: String((m && m.fieldType) || 'Field').slice(0, 120),
+      pattern: String((m && m.pattern) || 'custom').slice(0, 80),
+      title: String((m && m.title) || 'Imported Move Card').slice(0, 140),
+      firstAction: String((m && m.firstAction) || '').slice(0, 1200),
+      whatPreserves: String((m && m.whatPreserves) || '').slice(0, 1200),
+      whatRisks: String((m && m.whatRisks) || '').slice(0, 1200),
+      supportNeeded: String((m && m.supportNeeded) || '').slice(0, 1200),
+      timeScale: String((m && m.timeScale) || 'near-term').slice(0, 80),
+      urgency,
+      reversibility,
+      suppressionRelief,
+      futureAgencyValue,
+      status,
+      notes: String((m && m.notes) || '').slice(0, 1200),
+      createdAt: (m && m.createdAt) || new Date().toISOString(),
+      savedAt: (m && m.savedAt) || ''
+    };
+  }
+
+
+  function normalizeImportedCurrentMovePlan(p){
+    if(!p || typeof p !== 'object') return null;
+    const plan = {
+      id: (p.id) || uid('plan'),
+      moveId: String(p.moveId || '').slice(0, 80),
+      moveTitle: String(p.moveTitle || '').slice(0, 160),
+      field: String(p.field || '').slice(0, 160),
+      whyNow: String(p.whyNow || '').slice(0, 1600),
+      firstSmallAction: String(p.firstSmallAction || '').slice(0, 1600),
+      supportNeeded: String(p.supportNeeded || '').slice(0, 1600),
+      riskToWatch: String(p.riskToWatch || '').slice(0, 1600),
+      whatNotToSacrifice: String(p.whatNotToSacrifice || '').slice(0, 1600),
+      pauseOrReviseIf: String(p.pauseOrReviseIf || '').slice(0, 1600),
+      checkBack: String(p.checkBack || '').slice(0, 500),
+      status: ['draft','active','completed'].includes(p.status) ? p.status : 'draft',
+      createdAt: p.createdAt || new Date().toISOString(),
+      updatedAt: p.updatedAt || new Date().toISOString()
+    };
+    return plan.moveId || plan.firstSmallAction || plan.whyNow ? plan : null;
+  }
+
+
+
+  function normalizeCapabilityLessonProgress(value){
+    const src = value && typeof value === 'object' ? value : {};
+    const completed = {};
+    const reflections = {};
+    if(src.completed && typeof src.completed === 'object'){
+      Object.keys(src.completed).forEach(k => {
+        const key = String(k || '').slice(0, 80);
+        if(key) completed[key] = String(src.completed[k] || new Date().toISOString()).slice(0, 80);
+      });
+    }
+    if(src.reflections && typeof src.reflections === 'object'){
+      Object.keys(src.reflections).forEach(k => {
+        const key = String(k || '').slice(0, 80);
+        if(key) reflections[key] = String(src.reflections[k] || '').slice(0, 3000);
+      });
+    }
+    return { completed, reflections, updatedAt: String(src.updatedAt || '').slice(0, 80) };
+  }
+
+  function mergeCapabilityLessonProgress(local, imported){
+    const a = normalizeCapabilityLessonProgress(local);
+    const b = normalizeCapabilityLessonProgress(imported);
+    const merged = { completed:Object.assign({}, a.completed), reflections:Object.assign({}, a.reflections), updatedAt:new Date().toISOString() };
+    Object.keys(b.completed).forEach(k => { if(!merged.completed[k]) merged.completed[k] = b.completed[k]; });
+    Object.keys(b.reflections).forEach(k => { if(!String(merged.reflections[k] || '').trim()) merged.reflections[k] = b.reflections[k]; });
+    return merged;
+  }
+
+  function normalizeImportedCoachNote(n){
+    if(!n || typeof n !== 'object') return null;
+    return {
+      id: n.id || uid('coachnote'),
+      coachId: String(n.coachId || 'custom').slice(0, 80),
+      coachTitle: String(n.coachTitle || 'Coach').slice(0, 120),
+      title: String(n.title || 'Imported Coach Note').slice(0, 140),
+      input: String(n.input || '').slice(0, 4000),
+      mode: ['quick','full'].includes(n.mode) ? n.mode : 'quick',
+      contextUsed: n.contextUsed && typeof n.contextUsed === 'object' ? n.contextUsed : {},
+      summary: String(n.summary || '').slice(0, 1600),
+      structuredText: String(n.structuredText || '').slice(0, 9000),
+      source: String(n.source || 'imported').slice(0, 60),
+      createdAt: n.createdAt || new Date().toISOString(),
+      updatedAt: n.updatedAt || n.createdAt || new Date().toISOString()
+    };
+  }
+
+
+
+  function normalizeImportedLivingThread(t){
+    return normalizeLivingThread(t);
+  }
+
+  function validateImportPayload(data){
+    if(!data || typeof data !== 'object') throw new Error('The selected file is not a valid Navigator Twin JSON object.');
+    const chat = Array.isArray(data.chat) ? data.chat.map(normalizeImportedMessage).filter(m => m.content.trim()) : [];
+    const journal = Array.isArray(data.journal) ? data.journal.map(normalizeImportedJournalEntry).filter(e => e.text.trim().length >= 8) : [];
+    let coverage = data.coverage && typeof data.coverage === 'object' ? data.coverage : null;
+    if(!coverage){
+      coverage = {};
+      DIMENSIONS.forEach(d => { coverage[d.key] = 0; });
+      journal.forEach(e => { coverage[e.category] = Math.min(5, (coverage[e.category] || 0) + 1); });
+    } else {
+      const safe = {};
+      DIMENSIONS.forEach(d => { safe[d.key] = Math.max(0, Math.min(5, Number(coverage[d.key]) || 0)); });
+      coverage = safe;
+    }
+    const questions = Array.isArray(data.questions) ? data.questions.map(q => String(q || '').trim()).filter(Boolean).slice(-60) : extractQuestionsFromChat(chat);
+    const mode = data.mode === 'human_starts' ? 'human_starts' : 'twin_asks';
+    const twinStance = getTwinStanceDefinition(data.twinStance || 'auto').key;
+    const documentCapsules = Array.isArray(data.documentCapsules) ? data.documentCapsules.map(normalizeImportedCapsule).filter(c => c.title || c.summary) : [];
+    const fieldScans = Array.isArray(data.fieldScans) ? data.fieldScans.map(normalizeImportedFieldScan).filter(s => s.environment || s.summary) : [];
+    const contextAssembly = data.contextAssembly && typeof data.contextAssembly === 'object'
+      ? { text:String(data.contextAssembly.text || '').slice(0, 6000), updatedAt:data.contextAssembly.updatedAt || new Date().toISOString() }
+      : { text:String(data.contextAssembly || '').slice(0, 6000), updatedAt:new Date().toISOString() };
+    const moveCards = Array.isArray(data.moveCards) ? data.moveCards.map(normalizeImportedMoveCard).filter(m => m.title || m.firstAction) : [];
+    const pendingMoveCards = Array.isArray(data.pendingMoveCards) ? data.pendingMoveCards.map(normalizeImportedMoveCard).filter(m => m.title || m.firstAction).slice(0, 8) : [];
+    const currentMoveId = String(data.currentMoveId || '').slice(0, 80);
+    const moveCompareSelection = Array.isArray(data.moveCompareSelection) ? data.moveCompareSelection.map(x => String(x).slice(0,80)).slice(0,4) : [];
+    const allowedLens = ['balanced','urgent','future_agency','suppression_relief','support_ready','low_risk'];
+    const moveComparisonLens = allowedLens.includes(data.moveComparisonLens) ? data.moveComparisonLens : 'balanced';
+    const currentMovePlan = normalizeImportedCurrentMovePlan(data.currentMovePlan);
+    const prf22Profile = normalizeImportedPrf22Profile(data.prf22Profile || data.prfProfile || null, { fromNavigatorBackup:true });
+    const coachNotes = Array.isArray(data.coachNotes) ? data.coachNotes.map(normalizeImportedCoachNote).filter(Boolean) : [];
+    const coherencePulse = Array.isArray(data.coherencePulse) ? data.coherencePulse.map(normalizeImportedCoherencePulse).filter(Boolean) : [];
+    const livingThreads = Array.isArray(data.livingThreads) ? data.livingThreads.map(normalizeImportedLivingThread).filter(Boolean) : [];
+    const capabilityLessons = normalizeCapabilityLessonProgress(data.capabilityLessons || data.capabilityEngineLessons || null);
+    const firstSession = normalizeFirstSessionState(data.firstSession || null);
+    const hasUsable = chat.length || journal.length || documentCapsules.length || fieldScans.length || moveCards.length || pendingMoveCards.length || coachNotes.length || coherencePulse.length || livingThreads.length || Object.keys(capabilityLessons.completed || {}).length || Object.keys(capabilityLessons.reflections || {}).length || prf22Profile || (contextAssembly && contextAssembly.text && contextAssembly.text.trim());
+    if(!hasUsable) throw new Error('The selected JSON does not contain usable Navigator memory records.');
+    return { chat, journal, coverage, questions, mode, twinStance, documentCapsules, fieldScans, contextAssembly, moveCards, pendingMoveCards, currentMoveId, moveCompareSelection, moveComparisonLens, currentMovePlan, prf22Profile, coachNotes, livingThreads, capabilityLessons, coherencePulse, firstSession }; 
+  }
+
+  async function handleImportTwinMemoryFile(event){
+    const input = event && event.target;
+    const file = input && input.files && input.files[0];
+    if(!file) return;
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+      const restored = validateImportPayload(data);
+      const currentCount = getChat().length + getJournal().length;
+      const msg = currentCount
+        ? 'This will replace the current Twin memory in this browser with the imported file. Continue?'
+        : 'Restore this Twin memory into this browser?';
+      if(!confirm(msg)) return;
+      setChat(restored.chat);
+      setJournal(restored.journal);
+      setCoverage(restored.coverage);
+      setQuestions(restored.questions);
+      setCapsules(restored.documentCapsules || []);
+      setFieldScans(restored.fieldScans || []);
+      setContextAssembly(restored.contextAssembly || { text:'', updatedAt:new Date().toISOString() });
+      setMoveCards(restored.moveCards || []);
+      setPendingMoveCards(restored.pendingMoveCards || []);
+      setCurrentMoveId(restored.currentMoveId && (restored.moveCards || []).some(m => m.id === restored.currentMoveId) ? restored.currentMoveId : '');
+      setMoveCompareSelection((restored.moveCompareSelection || []).filter(id => (restored.moveCards || []).some(m => m.id === id)));
+      setMoveComparisonLens(restored.moveComparisonLens || 'balanced');
+      setCurrentMovePlan(restored.currentMovePlan && (restored.moveCards || []).some(m => m.id === restored.currentMovePlan.moveId) ? restored.currentMovePlan : null);
+      setPrf22Profile(restored.prf22Profile || null);
+      setCoachNotes(restored.coachNotes || []);
+      setLivingThreads(restored.livingThreads || []);
+      setCapabilityLessonProgress(restored.capabilityLessons || defaultCapabilityLessonProgress());
+      setCoherencePulseHistory(restored.coherencePulse || []);
+      setFirstSessionState(restored.firstSession || normalizeFirstSessionState(null));
+      clearPendingCapsule();
+      try { localStorage.setItem(KEYS.mode, restored.mode); localStorage.setItem(KEYS.twinStance, restored.twinStance || 'auto'); } catch(e) {}
+      try { localStorage.setItem(KEYS.lastSaved, new Date().toISOString()); } catch(e) {}
+      renderAll();
+      alert('Twin memory restored. Conversation turns: ' + restored.chat.length + '. Journal entries: ' + restored.journal.length + '. Document capsules: ' + (restored.documentCapsules || []).length + '. Field scans: ' + (restored.fieldScans || []).length + '. Move cards: ' + (restored.moveCards || []).length + '. Current move plan: ' + (restored.currentMovePlan ? 'yes' : 'no') + '. PRF-22 profile: ' + (restored.prf22Profile ? 'yes' : 'no') + '. Coach notes: ' + (restored.coachNotes || []).length + '. Living Threads: ' + (restored.livingThreads || []).length + '. Daily Pulse readings: ' + (restored.coherencePulse || []).length + '. Capability lessons: ' + Object.keys((restored.capabilityLessons && restored.capabilityLessons.completed) || {}).length + ' completed.');
+    } catch(e) {
+      alert('Could not import this JSON file: ' + e.message);
+      showDebug('IMPORT ERROR: ' + (e && e.stack ? e.stack : e.message));
+    } finally {
+      if(input) input.value = '';
+    }
+  }
+  window.handleImportTwinMemoryFile = handleImportTwinMemoryFile;
+
+  let pendingMergeImportPlan = null;
+
+  function triggerMergeTwinMemory(){
+    const input = document.getElementById('merge-json-file');
+    if(input) input.click();
+  }
+  window.triggerMergeTwinMemory = triggerMergeTwinMemory;
+
+  function mergeNormalizeText(value){
+    return String(value || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+
+  function mergeFingerprint(item, kind){
+    if(!item) return '';
+    if(kind === 'chat') return [item.role, item.timestamp, mergeNormalizeText(item.content).slice(0, 500)].join('|');
+    if(kind === 'journal') return [item.category, mergeNormalizeText(item.text)].join('|');
+    if(kind === 'capsule') return [mergeNormalizeText(item.title), mergeNormalizeText(item.summary).slice(0, 500)].join('|');
+    if(kind === 'field') return [mergeNormalizeText(item.title || item.environment), mergeNormalizeText(item.summary || item.nextMove).slice(0, 500)].join('|');
+    if(kind === 'move') return [mergeNormalizeText(item.title), mergeNormalizeText(item.firstAction).slice(0, 500)].join('|');
+    if(kind === 'coach') return [item.coachId, mergeNormalizeText(item.title), mergeNormalizeText(item.summary).slice(0, 500)].join('|');
+    if(kind === 'pulse') return [item.createdAt, JSON.stringify(item.scores || {}), mergeNormalizeText(item.note).slice(0, 200)].join('|');
+    if(kind === 'thread') return [mergeNormalizeText(item.title), item.type, mergeNormalizeText(item.why).slice(0, 300), mergeNormalizeText(item.nextContact).slice(0, 200)].join('|');
+    return mergeNormalizeText(JSON.stringify(item).slice(0, 1000));
+  }
+
+  function mergeTimestamp(item){
+    const raw = item && (item.updatedAt || item.savedAt || item.createdAt || item.timestamp || item.importedAt || '');
+    const t = raw ? new Date(raw).getTime() : 0;
+    return Number.isFinite(t) ? t : 0;
+  }
+
+  function mergeCollection(existing, incoming, kind, limit){
+    const out = Array.isArray(existing) ? existing.slice() : [];
+    const byId = new Map();
+    const fingerprints = new Set();
+    out.forEach((item, index) => {
+      if(item && item.id) byId.set(String(item.id), index);
+      const fp = mergeFingerprint(item, kind);
+      if(fp) fingerprints.add(fp);
+    });
+    const stats = { added:0, updated:0, skipped:0 };
+    (Array.isArray(incoming) ? incoming : []).forEach(item => {
+      if(!item) return;
+      const id = item.id ? String(item.id) : '';
+      const fp = mergeFingerprint(item, kind);
+      if(id && byId.has(id)){
+        const index = byId.get(id);
+        if(mergeTimestamp(item) > mergeTimestamp(out[index])){
+          out[index] = item;
+          stats.updated += 1;
+        } else {
+          stats.skipped += 1;
+        }
+        return;
+      }
+      if(fp && fingerprints.has(fp)){
+        stats.skipped += 1;
+        return;
+      }
+      out.push(item);
+      if(id) byId.set(id, out.length - 1);
+      if(fp) fingerprints.add(fp);
+      stats.added += 1;
+    });
+    const items = Number(limit) ? out.slice(-limit) : out;
+    return { items, stats };
+  }
+
+  function mergeQuestions(localQuestions, importedQuestions){
+    const out = Array.isArray(localQuestions) ? localQuestions.slice() : [];
+    const seen = new Set(out.map(q => mergeNormalizeText(q)));
+    (Array.isArray(importedQuestions) ? importedQuestions : []).forEach(q => {
+      const text = String(q || '').trim();
+      const key = mergeNormalizeText(text);
+      if(text && !seen.has(key)){
+        out.push(text);
+        seen.add(key);
+      }
+    });
+    return out.slice(-60);
+  }
+
+  function mergeCoverage(localCoverage, importedCoverage){
+    const out = {};
+    DIMENSIONS.forEach(d => {
+      out[d.key] = Math.max(0, Math.min(5, Math.max(Number(localCoverage && localCoverage[d.key]) || 0, Number(importedCoverage && importedCoverage[d.key]) || 0)));
+    });
+    return out;
+  }
+
+  function buildMergeImportPlan(restored, fileName){
+    const collections = {
+      chat: mergeCollection(getChat(), restored.chat, 'chat'),
+      journal: mergeCollection(getJournal(), restored.journal, 'journal'),
+      documentCapsules: mergeCollection(getCapsules(), restored.documentCapsules, 'capsule', 30),
+      fieldScans: mergeCollection(getFieldScans(), restored.fieldScans, 'field', 40),
+      moveCards: mergeCollection(getMoveCards(), restored.moveCards, 'move', 80),
+      pendingMoveCards: mergeCollection(getPendingMoveCards(), restored.pendingMoveCards, 'move', 8),
+      coachNotes: mergeCollection(getCoachNotes(), restored.coachNotes, 'coach', 80),
+      livingThreads: mergeCollection(getLivingThreads(), restored.livingThreads, 'thread', 80),
+      coherencePulse: mergeCollection(getCoherencePulseHistory(), restored.coherencePulse, 'pulse', 120)
+    };
+    const questions = mergeQuestions(getQuestions(), restored.questions);
+    const coverage = mergeCoverage(getCoverage(), restored.coverage);
+    const firstSession = mergeFirstSessionState(getFirstSessionState(), restored.firstSession);
+
+    const localContext = getContextAssembly();
+    const importedContext = restored.contextAssembly || { text:'', updatedAt:'' };
+    const useImportedContext = !(localContext && String(localContext.text || '').trim()) && importedContext && String(importedContext.text || '').trim();
+    const contextAssembly = useImportedContext ? importedContext : localContext;
+
+    const localPrf = getPrf22Profile();
+    const useImportedPrf = !localPrf && restored.prf22Profile;
+    const prf22Profile = useImportedPrf ? restored.prf22Profile : localPrf;
+
+    const mergedMoveIds = new Set(collections.moveCards.items.map(m => m.id));
+    const localCurrentMoveId = getCurrentMoveId();
+    let currentMoveId = localCurrentMoveId;
+    let currentMoveAction = localCurrentMoveId ? 'preserved local' : 'none';
+    if(!currentMoveId && restored.currentMoveId && mergedMoveIds.has(restored.currentMoveId)){
+      currentMoveId = restored.currentMoveId;
+      currentMoveAction = 'added from import';
+    } else if(localCurrentMoveId && restored.currentMoveId && localCurrentMoveId !== restored.currentMoveId){
+      currentMoveAction = 'preserved local; imported current move skipped';
+    }
+
+    const localPlan = getCurrentMovePlan();
+    let currentMovePlan = localPlan;
+    let currentMovePlanAction = localPlan ? 'preserved local' : 'none';
+    if(!localPlan && restored.currentMovePlan && (!restored.currentMovePlan.moveId || mergedMoveIds.has(restored.currentMovePlan.moveId))){
+      currentMovePlan = restored.currentMovePlan;
+      currentMovePlanAction = 'added from import';
+    } else if(localPlan && restored.currentMovePlan){
+      currentMovePlanAction = 'preserved local; imported plan skipped';
+    }
+
+    const localSelection = getMoveCompareSelection();
+    const moveCompareSelection = localSelection.length ? localSelection.filter(id => mergedMoveIds.has(id)) : (restored.moveCompareSelection || []).filter(id => mergedMoveIds.has(id)).slice(0,4);
+    const moveComparisonLens = localSelection.length ? getMoveComparisonLens() : (restored.moveComparisonLens || getMoveComparisonLens());
+
+    return {
+      fileName: fileName || 'selected JSON',
+      imported: restored,
+      collections,
+      questions,
+      coverage,
+      contextAssembly,
+      contextAction: useImportedContext ? 'added from import' : ((localContext && String(localContext.text || '').trim()) ? 'preserved local' : 'none'),
+      prf22Profile,
+      prfAction: useImportedPrf ? 'added from import' : (localPrf ? 'preserved local' : 'none'),
+      currentMoveId,
+      currentMoveAction,
+      moveCompareSelection,
+      moveComparisonLens,
+      currentMovePlan,
+      currentMovePlanAction,
+      capabilityLessons: mergeCapabilityLessonProgress(getCapabilityLessonProgress(), restored.capabilityLessons),
+      firstSession,
+      importedMode: restored.mode,
+      createdAt: new Date().toISOString()
+    };
+  }
+
+  function mergeStatsLine(label, result){
+    const s = result && result.stats ? result.stats : { added:0, updated:0, skipped:0 };
+    return '<li><strong>' + escapeHtml(label) + ':</strong> +' + s.added + ' new, ' + s.updated + ' updated, ' + s.skipped + ' skipped as duplicate/older</li>';
+  }
+
+  function renderMergeImportPreview(plan){
+    const box = document.getElementById('merge-import-preview');
+    if(!box) return;
+    if(!plan){ box.style.display = 'none'; box.innerHTML = ''; return; }
+    const c = plan.collections;
+    box.style.display = 'block';
+    box.innerHTML = '<div style="font-weight:900; color:var(--gold); margin-bottom:6px;">Merge Preview: ' + escapeHtml(plan.fileName) + '</div>'
+      + '<p>This will add new records from the selected JSON without erasing the current browser memory. Existing records with matching IDs or matching content are skipped unless the imported version appears newer.</p>'
+      + '<ul class="help-list">'
+      + mergeStatsLine('Conversation turns', c.chat)
+      + mergeStatsLine('Twin Journal entries', c.journal)
+      + mergeStatsLine('Document Capsules', c.documentCapsules)
+      + mergeStatsLine('Field Scans', c.fieldScans)
+      + mergeStatsLine('Move Cards', c.moveCards)
+      + mergeStatsLine('Pending Move drafts', c.pendingMoveCards)
+      + mergeStatsLine('Coach Notes', c.coachNotes)
+      + mergeStatsLine('Living Threads', c.livingThreads)
+      + mergeStatsLine('Daily Pulse readings', c.coherencePulse)
+      + '</ul>'
+      + '<p><strong>Preserved by default:</strong> settings and backend URL. PRF profile: ' + escapeHtml(plan.prfAction) + '. Context Assembly: ' + escapeHtml(plan.contextAction) + '. Current Move: ' + escapeHtml(plan.currentMoveAction) + '. Current Move Plan: ' + escapeHtml(plan.currentMovePlanAction) + '.</p>'
+      + '<div class="toolbar"><button class="btn small primary" type="button" onclick="confirmMergeTwinMemory()">Confirm Merge</button><button class="btn small ghost" type="button" onclick="cancelMergeTwinMemory()">Cancel Merge</button></div>';
+  }
+
+  async function handleMergeTwinMemoryFile(event){
+    const input = event && event.target;
+    const file = input && input.files && input.files[0];
+    if(!file) return;
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+      const restored = validateImportPayload(data);
+      pendingMergeImportPlan = buildMergeImportPlan(restored, file.name);
+      renderMergeImportPreview(pendingMergeImportPlan);
+      const box = document.getElementById('merge-import-preview');
+      if(box) box.scrollIntoView({ behavior:'smooth', block:'center' });
+    } catch(e) {
+      pendingMergeImportPlan = null;
+      renderMergeImportPreview(null);
+      alert('Could not prepare this JSON file for merge: ' + e.message);
+      showDebug('MERGE IMPORT ERROR: ' + (e && e.stack ? e.stack : e.message));
+    } finally {
+      if(input) input.value = '';
+    }
+  }
+  window.handleMergeTwinMemoryFile = handleMergeTwinMemoryFile;
+
+  function confirmMergeTwinMemory(){
+    const plan = pendingMergeImportPlan;
+    if(!plan){ alert('Choose a Navigator JSON file to merge first.'); return; }
+    if(!confirm('Merge new records from ' + plan.fileName + ' into this browser without replacing current memory?')) return;
+    try {
+      try { localStorage.setItem(KEYS.preMergeBackup, JSON.stringify(buildNavigatorBackupPayload())); } catch(e) {}
+      setChat(plan.collections.chat.items);
+      setJournal(plan.collections.journal.items);
+      setCoverage(plan.coverage);
+      setQuestions(plan.questions);
+      setCapsules(plan.collections.documentCapsules.items);
+      setFieldScans(plan.collections.fieldScans.items);
+      setContextAssembly(plan.contextAssembly || { text:'', updatedAt:new Date().toISOString() });
+      setMoveCards(plan.collections.moveCards.items);
+      setPendingMoveCards(plan.collections.pendingMoveCards.items);
+      setCurrentMoveId(plan.currentMoveId && plan.collections.moveCards.items.some(m => m.id === plan.currentMoveId) ? plan.currentMoveId : '');
+      setMoveCompareSelection((plan.moveCompareSelection || []).filter(id => plan.collections.moveCards.items.some(m => m.id === id)));
+      setMoveComparisonLens(plan.moveComparisonLens || 'balanced');
+      setCurrentMovePlan(plan.currentMovePlan && (!plan.currentMovePlan.moveId || plan.collections.moveCards.items.some(m => m.id === plan.currentMovePlan.moveId)) ? plan.currentMovePlan : null);
+      setPrf22Profile(plan.prf22Profile || null);
+      setCoachNotes(plan.collections.coachNotes.items);
+      setLivingThreads(plan.collections.livingThreads.items);
+      setCapabilityLessonProgress(plan.capabilityLessons || getCapabilityLessonProgress());
+      setCoherencePulseHistory(plan.collections.coherencePulse.items);
+      setFirstSessionState(plan.firstSession || getFirstSessionState());
+      try { localStorage.setItem(KEYS.lastSaved, new Date().toISOString()); } catch(e) {}
+      pendingMergeImportPlan = null;
+      renderMergeImportPreview(null);
+      renderAll();
+      alert('Merge complete. New items were added without replacing the current memory. A pre-merge backup was saved locally and can be downloaded from Memory & Backup.');
+    } catch(e) {
+      alert('Merge failed: ' + e.message);
+      showDebug('MERGE APPLY ERROR: ' + (e && e.stack ? e.stack : e.message));
+    }
+  }
+  window.confirmMergeTwinMemory = confirmMergeTwinMemory;
+
+  function cancelMergeTwinMemory(){
+    pendingMergeImportPlan = null;
+    renderMergeImportPreview(null);
+  }
+  window.cancelMergeTwinMemory = cancelMergeTwinMemory;
+
+  function exportLastPreMergeBackup(){
+    let raw = '';
+    try { raw = localStorage.getItem(KEYS.preMergeBackup) || ''; } catch(e) {}
+    if(!raw){ alert('No pre-merge backup is stored yet. A backup is created automatically before each confirmed merge.'); return; }
+    const blob = new Blob([raw], { type:'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'navigator-pre-merge-backup.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  window.exportLastPreMergeBackup = exportLastPreMergeBackup;
+
+
+  function normalizeImportedCapsule(c){
+    return {
+      id: (c && c.id) || uid('doc'),
+      title: String((c && c.title) || 'Imported document capsule').slice(0, 120),
+      mode: ['quick_context','research_style','project_memory'].includes(c && c.mode) ? c.mode : 'quick_context',
+      fileName: String((c && c.fileName) || '').slice(0, 180),
+      fileSize: Number(c && c.fileSize) || 0,
+      summary: String((c && c.summary) || '').slice(0, 1800),
+      themes: Array.isArray(c && c.themes) ? c.themes.map(x => String(x).slice(0, 60)).slice(0, 8) : [],
+      styleNotes: Array.isArray(c && c.styleNotes) ? c.styleNotes.map(x => String(x).slice(0, 90)).slice(0, 8) : [],
+      projectPurpose: String((c && c.projectPurpose) || '').slice(0, 900),
+      suggestedJournalEntry: sanitizeJournalText((c && c.suggestedJournalEntry) || 'seems to use artifacts to reveal patterns of thought and commitment'),
+      followUpQuestion: String((c && c.followUpQuestion) || '').slice(0, 260),
+      createdAt: (c && c.createdAt) || new Date().toISOString()
+    };
+  }
+
+  function triggerDocumentUpload(){
+    const input = document.getElementById('document-upload-file');
+    if(input) input.click();
+  }
+  window.triggerDocumentUpload = triggerDocumentUpload;
+
+  function setDocumentStatus(text){
+    const el = document.getElementById('document-upload-status');
+    if(el) el.textContent = text;
+  }
+
+  async function handleDocumentUploadFile(event){
+    const input = event && event.target;
+    const file = input && input.files && input.files[0];
+    if(!file) return;
+    try {
+      if(file.size > 500 * 1024) throw new Error('This file is larger than 500 KB. Please upload a smaller text excerpt for this development build.');
+      const name = file.name || 'uploaded document';
+      if(!/\.(txt|md|markdown|html|htm)$/i.test(name)) throw new Error('This build accepts .txt, .md, .markdown, .html, or .htm files only.');
+      setDocumentStatus('Reading ' + name + ' temporarily…');
+      let raw = await file.text();
+      raw = cleanUploadedText(raw, name);
+      if(raw.trim().length < 120) throw new Error('This file does not contain enough readable text to create a useful capsule.');
+      const modeEl = document.getElementById('capsule-mode');
+      const mode = modeEl ? modeEl.value : 'quick_context';
+      setDocumentStatus('Creating a Document Capsule. Raw text will not be saved…');
+      let capsule;
+      try {
+        capsule = await createCapsuleWithBackend(raw, { fileName:name, fileSize:file.size, mode });
+      } catch(e) {
+        capsule = createLocalCapsule(raw, { fileName:name, fileSize:file.size, mode });
+        setBackendStatus('bad', 'Backend unavailable');
+      }
+      capsule = normalizeImportedCapsule(Object.assign(capsule, { fileName:name, fileSize:file.size, mode, createdAt:new Date().toISOString() }));
+      setPendingCapsule(capsule);
+      renderAll();
+      setDocumentStatus('Pending capsule draft ready. It is NOT saved. Use the PENDING DRAFT buttons below to save or discard it.');
+    } catch(e) {
+      alert(e.message || 'Could not process this file.');
+      showDebug('DOCUMENT UPLOAD ERROR: ' + (e && e.stack ? e.stack : e.message));
+      setDocumentStatus('Upload failed. No document text was saved.');
+    } finally {
+      if(input) input.value = '';
+    }
+  }
+  window.handleDocumentUploadFile = handleDocumentUploadFile;
+
+  function cleanUploadedText(raw, name){
+    let text = String(raw || '');
+    if(/\.(html|htm)$/i.test(name)){
+      const doc = new DOMParser().parseFromString(text, 'text/html');
+      doc.querySelectorAll('script,style,noscript,svg').forEach(n => n.remove());
+      text = doc.body ? doc.body.textContent || '' : text.replace(/<[^>]+>/g, ' ');
+    }
+    text = text.replace(/\r/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+    return text.slice(0, 18000);
+  }
+
+  function buildCapsuleSystemPrompt(){
+    return `You are helping a Digital Twin understand the human through a document they chose to share.
+
+Create a concise Document Capsule. Do not repeat the full document. Do not store raw text. Infer only from the artifact provided. Use cautious language and avoid private facts beyond the text.
+
+Return only valid JSON with this shape:
+{
+  "title": "short capsule title",
+  "summary": "4-6 sentence summary of what this artifact suggests about the person's work, thought, values, questions, or project",
+  "themes": ["3-6 short recurring themes"],
+  "styleNotes": ["2-5 notes about thinking or writing style"],
+  "projectPurpose": "one concise sentence if this is a project artifact, otherwise empty string",
+  "suggestedJournalEntry": "one cautious third-person Twin Journal entry under 22 words",
+  "followUpQuestion": "one warm concrete question the Twin should ask next"
+}`;
+  }
+
+  async function createCapsuleWithBackend(text, meta){
+    const content = JSON.stringify({
+      mode: meta.mode,
+      fileName: meta.fileName,
+      fileSize: meta.fileSize,
+      documentText: text.slice(0, 14000),
+      existingJournal: getJournal().slice(-12),
+      existingCapsules: getCapsules().slice(-6),
+      instruction: 'Create a Document Capsule for review. The user must approve it before it is saved.'
+    }, null, 2);
+    const raw = await callBackend(buildCapsuleSystemPrompt(), content, 850);
+    return parseCapsule(raw);
+  }
+
+  function parseCapsule(raw){
+    let s = String(raw || '').trim();
+    s = s.replace(/^```json/i, '').replace(/^```/i, '').replace(/```$/i, '').trim();
+    const first = s.indexOf('{');
+    const last = s.lastIndexOf('}');
+    if(first >= 0 && last > first) s = s.slice(first, last + 1);
+    return JSON.parse(s);
+  }
+
+  function createLocalCapsule(text, meta){
+    const words = text.toLowerCase().match(/[a-z][a-z-]{3,}/g) || [];
+    const stop = new Set('that this with from have were they their about which would could should there these those into only also more such been when what your will than then them some most much many very just like through across because between within without while where who whom whose into onto over under after before'.split(' '));
+    const counts = {};
+    words.forEach(w => { if(!stop.has(w)) counts[w] = (counts[w] || 0) + 1; });
+    const themes = Object.keys(counts).sort((a,b) => counts[b] - counts[a]).slice(0, 6);
+    const firstSentences = text.split(/(?<=[.!?])\s+/).filter(Boolean).slice(0, 4).join(' ');
+    const modeLabel = meta.mode === 'research_style' ? 'Research Style Capsule' : meta.mode === 'project_memory' ? 'Project Memory Capsule' : 'Document Capsule';
+    return {
+      title: modeLabel + ': ' + (meta.fileName || 'uploaded artifact'),
+      summary: firstSentences.slice(0, 900) || 'This artifact appears to contain a meaningful pattern the Twin can use for future reflection.',
+      themes,
+      styleNotes: meta.mode === 'research_style' ? ['synthetic', 'framework-building', 'reflective'] : ['artifact-based reflection'],
+      projectPurpose: meta.mode === 'project_memory' ? 'This artifact appears connected to an ongoing project the person wants the Twin to understand.' : '',
+      suggestedJournalEntry: 'seems to use written artifacts to clarify patterns of meaning, work, and commitment',
+      followUpQuestion: 'What part of this artifact feels most important for me to remember about how you think or work?'
+    };
+  }
+
+  function renderCapsuleDraft(capsule){
+    // Backward-compatible wrapper: uploading now creates a pending draft, not a saved capsule.
+    setPendingCapsule(capsule);
+    renderPendingCapsule();
+  }
+
+  function renderPendingCapsule(){
+    const box = document.getElementById('capsule-draft');
+    if(!box) return;
+    const capsule = getPendingCapsule();
+    window.__pendingCapsule = capsule || null;
+    if(!capsule){
+      box.classList.remove('visible');
+      box.innerHTML = '';
+      return;
+    }
+    box.classList.add('visible');
+    box.innerHTML = '<div class="status-line" style="color:var(--gold);font-weight:900;font-size:.95rem;">PENDING DRAFT — NOT SAVED TO TWIN MEMORY YET</div>'
+      + '<div class="privacy-note" style="border-left-color:rgba(216,176,107,.7);margin-bottom:12px;">This uploaded artifact has only been turned into a temporary capsule draft. It will not become part of Twin memory unless you press one of the Save buttons below.</div>'
+      + '<div class="capsule-title">Pending Capsule Draft: ' + escapeHtml(capsule.title) + '</div>'
+      + '<div class="capsule-summary">' + escapeHtml(capsule.summary) + '</div>'
+      + '<div class="capsule-tags">' + (capsule.themes || []).map(t => '<span class="tag">' + escapeHtml(t) + '</span>').join('') + '</div>'
+      + (capsule.styleNotes && capsule.styleNotes.length ? '<div class="status-line"><strong>Style:</strong> ' + escapeHtml(capsule.styleNotes.join('; ')) + '</div>' : '')
+      + (capsule.projectPurpose ? '<div class="status-line"><strong>Project:</strong> ' + escapeHtml(capsule.projectPurpose) + '</div>' : '')
+      + '<div class="status-line"><strong>Suggested journal entry:</strong> “' + escapeHtml(capsule.suggestedJournalEntry) + '.”</div>'
+      + '<div class="status-line"><strong>Suggested follow-up:</strong> ' + escapeHtml(capsule.followUpQuestion) + '</div>'
+      + '<div class="toolbar" style="margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,.12);">'
+      + '<button class="btn small primary" type="button" onclick="savePendingCapsule(false)">Save Pending Capsule to Twin Memory</button>'
+      + '<button class="btn small ghost" type="button" onclick="savePendingCapsule(true)">Save Pending Capsule + Add Journal Entry</button>'
+      + '<button class="btn small ghost" type="button" onclick="editPendingCapsule()">Edit Pending Draft</button>'
+      + '<button class="btn small danger" type="button" onclick="discardPendingCapsule()">Discard Pending Draft</button>'
+      + '</div>';
+  }
+
+  function editPendingCapsule(){
+    const c = getPendingCapsule();
+    if(!c) return;
+    const summary = prompt('Edit capsule summary:', c.summary);
+    if(summary === null) return;
+    c.summary = summary.trim().slice(0, 1800);
+    const journalEntry = prompt('Edit suggested Twin Journal entry:', c.suggestedJournalEntry || '');
+    if(journalEntry !== null) c.suggestedJournalEntry = sanitizeJournalText(journalEntry);
+    setPendingCapsule(c);
+    renderPendingCapsule();
+  }
+  window.editPendingCapsule = editPendingCapsule;
+
+  function savePendingCapsule(addJournal){
+    const c = getPendingCapsule();
+    if(!c){
+      alert('There is no pending capsule draft to save.');
+      return;
+    }
+    const label = addJournal ? 'Save this pending capsule and add its suggested journal entry?' : 'Save this pending capsule to Twin memory?';
+    if(!confirm(label)) return;
+    const capsules = getCapsules();
+    const saved = Object.assign({}, c, { savedAt: new Date().toISOString(), status: 'saved' });
+    capsules.push(saved);
+    setCapsules(capsules);
+    if(addJournal && saved.suggestedJournalEntry){
+      addJournalLearning({ journalEntry:saved.suggestedJournalEntry, category:'meaning', confidence:.74 }, ['document:' + (saved.fileName || saved.id)]);
+    } else {
+      addMessage('system', 'Document Capsule remembered: “' + saved.title + '.”');
+    }
+    clearPendingCapsule();
+    window.__pendingCapsule = null;
+    setDocumentStatus('Capsule saved to Twin memory. Raw uploaded text was not saved.');
+    renderAll();
+  }
+  window.savePendingCapsule = savePendingCapsule;
+
+  function discardPendingCapsule(updateStatus){
+    clearPendingCapsule();
+    window.__pendingCapsule = null;
+    const box = document.getElementById('capsule-draft');
+    if(box){ box.classList.remove('visible'); box.innerHTML = ''; }
+    if(updateStatus !== false) setDocumentStatus('Pending capsule draft discarded. No document text or capsule was saved.');
+    renderCapsules();
+  }
+  window.discardPendingCapsule = discardPendingCapsule;
+
+  function renderCapsules(){
+    const list = document.getElementById('capsule-list');
+    if(!list) return;
+    const capsules = getCapsules();
+    if(capsules.length === 0){
+      list.innerHTML = '<div class="empty">No document capsules saved yet. Pending drafts appear above this saved-capsule list until you choose Save.</div>';
+      return;
+    }
+    list.innerHTML = '<div class="status-line" style="color:var(--teal);font-weight:900;">SAVED CAPSULES — already in Twin memory</div>' + capsules.slice().reverse().map(c => {
+      return '<div class="capsule-card">'
+        + '<div class="status-line" style="color:var(--teal);font-weight:800;">Saved Capsule</div>'
+        + '<div class="capsule-title">' + escapeHtml(c.title || 'Document Capsule') + '</div>'
+        + '<div class="capsule-summary">' + escapeHtml(c.summary || '') + '</div>'
+        + '<div class="capsule-tags">' + (c.themes || []).map(t => '<span class="tag">' + escapeHtml(t) + '</span>').join('') + '</div>'
+        + '<div class="journal-entry-meta">' + escapeHtml(c.mode || 'quick_context') + ' · ' + escapeHtml(c.fileName || '') + '</div>'
+        + '<div class="entry-actions"><button class="btn small danger" type="button" onclick="deleteCapsule(\'' + c.id + '\')">Delete Saved Capsule</button></div>'
+        + '</div>';
+    }).join('');
+  }
+
+  function deleteCapsule(id){
+    if(!confirm('Delete this Document Capsule from Twin memory?')) return;
+    setCapsules(getCapsules().filter(c => c.id !== id));
+    renderCapsules();
+    applyPanelStates();
+  }
+  window.deleteCapsule = deleteCapsule;
+
+
+  function fieldValue(id){
+    const el = document.getElementById(id);
+    return el ? String(el.value || '').trim() : '';
+  }
+
+  function updateFieldSliderLabels(){
+    const pairs = [
+      ['raw-capacity', 'raw-capacity-out'],
+      ['perceived-capacity', 'perceived-capacity-out'],
+      ['stress-load', 'stress-load-out']
+    ];
+    pairs.forEach(([inputId, outputId]) => {
+      const input = document.getElementById(inputId);
+      const output = document.getElementById(outputId);
+      if(input && output) output.textContent = input.value;
+    });
+  }
+  window.updateFieldSliderLabels = updateFieldSliderLabels;
+
+  function classifyFieldRisk(gap, stress){
+    if(gap >= 40 || stress >= 82 || (gap >= 30 && stress >= 65)) return { level:'high', label:'High suppression risk' };
+    if(gap >= 20 || stress >= 60 || (gap >= 12 && stress >= 50)) return { level:'moderate', label:'Moderate suppression risk' };
+    return { level:'low', label:'Agency still routing' };
+  }
+
+  function collectFieldScanForm(){
+    const raw = Number(fieldValue('raw-capacity')) || 0;
+    const perceived = Number(fieldValue('perceived-capacity')) || 0;
+    const stress = Number(fieldValue('stress-load')) || 0;
+    const gap = Math.max(0, raw - perceived);
+    const risk = classifyFieldRisk(gap, stress);
+    const scanType = fieldValue('field-scan-type') || 'general_life';
+    const environment = fieldValue('field-environment');
+    const rewards = fieldValue('field-rewards');
+    const punishes = fieldValue('field-punishes');
+    const routes = fieldValue('field-routes');
+    const lost = fieldValue('field-lost');
+    const bioBond = fieldValue('field-biobond');
+    const nextMove = fieldValue('field-nextmove');
+    if([environment, rewards, punishes, routes, lost, bioBond, nextMove].join(' ').trim().length < 60){
+      throw new Error('Please add a little more detail before creating a Field Scan. The Navigator needs enough context to map rewards, pressure, routing, suppression, support, and the next move.');
+    }
+    const title = environment ? environment.slice(0, 80) : 'Navigator Field Scan';
+    const summary = getFieldTypeLabel(scanType) + ': this field appears to reward ' + shortText(rewards, 170)
+      + ' It appears to punish or make costly ' + shortText(punishes, 170)
+      + ' Effort routes through ' + shortText(routes, 170)
+      + ' while effort disappears into ' + shortText(lost, 170)
+      + ' The current suppression gap is ' + gap + ' points, with stress at ' + stress + '. The next agency-preserving move is: ' + shortText(nextMove, 220);
+    return {
+      id: uid('field'),
+      title,
+      scanType,
+      fieldType: getFieldTypeLabel(scanType),
+      environment,
+      rewards,
+      punishes,
+      routes,
+      lost,
+      bioBond,
+      nextMove,
+      rawCapacity: raw,
+      perceivedCapacity: perceived,
+      stressLoad: stress,
+      suppressionGap: gap,
+      riskLevel: risk.level,
+      riskLabel: risk.label,
+      summary,
+      createdAt: new Date().toISOString()
+    };
+  }
+
+  function shortText(text, max){
+    const s = String(text || '').replace(/\s+/g, ' ').trim();
+    if(!s) return '[not specified].';
+    return s.length > max ? s.slice(0, max - 1).trim() + '…' : s + (/[^.!?]$/.test(s) ? '.' : '');
+  }
+
+  function renderFieldScanPreview(scan){
+    const box = document.getElementById('field-scan-preview');
+    if(!box) return;
+    if(!scan){ box.classList.remove('visible'); box.innerHTML = ''; return; }
+    window.__pendingFieldScan = scan;
+    box.classList.add('visible');
+    box.innerHTML = '<div class="field-type-badge">' + escapeHtml(getFieldTypeLabel(scan.scanType)) + '</div>'
+      + '<div class="field-risk ' + escapeHtml(scan.riskLevel) + '">' + escapeHtml(scan.riskLabel) + '</div>'
+      + '<div class="capsule-title">Pending Field Scan: ' + escapeHtml(scan.title) + '</div>'
+      + '<div class="capsule-summary">' + escapeHtml(scan.summary) + '</div>'
+      + '<div class="status-line"><strong>Raw capacity:</strong> ' + scan.rawCapacity + ' · <strong>Perceived capacity:</strong> ' + scan.perceivedCapacity + ' · <strong>Suppression gap:</strong> ' + scan.suppressionGap + ' · <strong>Stress:</strong> ' + scan.stressLoad + '</div>'
+      + '<div class="status-line"><strong>BioBond/support:</strong> ' + escapeHtml(scan.bioBond || 'not specified') + '</div>'
+      + '<div class="status-line"><strong>Next move:</strong> ' + escapeHtml(scan.nextMove || 'not specified') + '</div>'
+      + '<div class="toolbar" style="margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,.12);">'
+      + '<button class="btn small primary" type="button" onclick="savePendingFieldScan(false)">Save Field Scan</button>'
+      + '<button class="btn small ghost" type="button" onclick="savePendingFieldScan(true)">Save + Ask Twin</button>'
+      + '<button class="btn small danger" type="button" onclick="discardPendingFieldScan()">Discard Preview</button>'
+      + '</div>';
+  }
+
+  function createFieldScanPreview(){
+    try {
+      const scan = collectFieldScanForm();
+      renderFieldScanPreview(scan);
+    } catch(e) {
+      alert(e.message || 'Could not create Field Scan.');
+    }
+  }
+  window.createFieldScanPreview = createFieldScanPreview;
+
+  function savePendingFieldScan(askTwin){
+    const scan = window.__pendingFieldScan;
+    if(!scan){ alert('Create a Field Scan first.'); return; }
+    const scans = getFieldScans();
+    const saved = Object.assign({}, scan, { savedAt:new Date().toISOString() });
+    scans.push(saved);
+    setFieldScans(scans);
+    window.__pendingFieldScan = null;
+    renderFieldScanPreview(null);
+    renderFieldScans();
+    renderFieldMapDashboard();
+    renderMoveStudio();
+    applyPanelStates();
+    addMessage('system', 'Navigator Field Scan saved: “' + saved.title + '.”');
+    if(askTwin) askTwinAboutFieldScan(saved.id);
+  }
+  window.savePendingFieldScan = savePendingFieldScan;
+
+  function discardPendingFieldScan(){
+    window.__pendingFieldScan = null;
+    renderFieldScanPreview(null);
+  }
+  window.discardPendingFieldScan = discardPendingFieldScan;
+
+  function resetFieldScanForm(){
+    ['field-environment','field-rewards','field-punishes','field-routes','field-lost','field-biobond','field-nextmove'].forEach(id => {
+      const el = document.getElementById(id);
+      if(el) el.value = '';
+    });
+    const typeSelect = document.getElementById('field-scan-type');
+    if(typeSelect) typeSelect.value = 'general_life';
+    const raw = document.getElementById('raw-capacity');
+    const perceived = document.getElementById('perceived-capacity');
+    const stress = document.getElementById('stress-load');
+    if(raw) raw.value = 70;
+    if(perceived) perceived.value = 45;
+    if(stress) stress.value = 55;
+    updateFieldSliderLabels();
+    discardPendingFieldScan();
+  }
+  window.resetFieldScanForm = resetFieldScanForm;
+
+
+  function buildFieldMapSummary(scans){
+    scans = Array.isArray(scans) ? scans : [];
+    const highRisk = scans.filter(s => (s.riskLevel || '') === 'high').length;
+    const moderateRisk = scans.filter(s => (s.riskLevel || '') === 'moderate').length;
+    const largestGap = scans.reduce((best, s) => (Number(s.suppressionGap)||0) > (Number(best && best.suppressionGap)||-1) ? s : best, null);
+    const highestStress = scans.reduce((best, s) => (Number(s.stressLoad)||0) > (Number(best && best.stressLoad)||-1) ? s : best, null);
+    const strongestRouting = scans.reduce((best, s) => {
+      const score = (Number(s.perceivedCapacity)||0) - ((Number(s.suppressionGap)||0) * .35) - ((Number(s.stressLoad)||0) * .15);
+      const bestScore = best ? (Number(best.perceivedCapacity)||0) - ((Number(best.suppressionGap)||0) * .35) - ((Number(best.stressLoad)||0) * .15) : -999;
+      return score > bestScore ? s : best;
+    }, null);
+    const supportScan = scans.slice().reverse().find(s => String(s.bioBond || '').trim().length > 8) || null;
+    const mappedTypes = new Set(scans.map(s => s.scanType || 'custom'));
+    const missing = FIELD_TYPES.filter(t => t.key !== 'custom' && !mappedTypes.has(t.key)).slice(0, 5);
+    return { count:scans.length, highRisk, moderateRisk, largestGap, highestStress, strongestRouting, supportScan, missing };
+  }
+
+  function renderFieldMapDashboard(){
+    const stats = document.getElementById('field-map-stats');
+    const suggestions = document.getElementById('field-map-suggestions');
+    const scans = getFieldScans();
+    const summary = buildFieldMapSummary(scans);
+    if(stats){
+      if(!scans.length){
+        stats.innerHTML = [
+          ['Fields mapped','0','Start with one active environment, then add the fields that also shape the situation.'],
+          ['Purpose','Context assembly','Separate scans become useful when they show the combined situation-context.'],
+          ['Next step','Create first scan','Work, school, family, health, finances, research, community, or custom.']
+        ].map(([label,value,note]) => '<div class="map-stat-card"><div class="map-stat-label">'+escapeHtml(label)+'</div><div class="map-stat-value">'+escapeHtml(value)+'</div><div class="map-stat-note">'+escapeHtml(note)+'</div></div>').join('');
+      } else {
+        const largest = summary.largestGap;
+        const stress = summary.highestStress;
+        const routing = summary.strongestRouting;
+        const support = summary.supportScan;
+        const cards = [
+          ['Fields mapped', String(summary.count), summary.highRisk + ' high risk · ' + summary.moderateRisk + ' moderate risk'],
+          ['Largest suppression gap', largest ? (largest.suppressionGap + ' · ' + (largest.title || largest.environment || 'Field')) : 'none', largest ? getFieldTypeLabel(largest.scanType) : ''],
+          ['Highest stress', stress ? (stress.stressLoad + ' · ' + (stress.title || stress.environment || 'Field')) : 'none', stress ? getFieldTypeLabel(stress.scanType) : ''],
+          ['Strongest routing', routing ? (routing.title || routing.environment || 'Field') : 'unknown', routing ? 'Perceived capacity ' + (routing.perceivedCapacity || 0) + ' · gap ' + (routing.suppressionGap || 0) : ''],
+          ['BioBond/support', support ? (support.title || support.environment || 'Field') : 'not mapped yet', support ? truncateText(support.bioBond || '', 82) : 'Add support sources in your scans.'],
+          ['Context task', 'Assemble fields', 'Ask: what situation do these fields create together?']
+        ];
+        stats.innerHTML = cards.map(([label,value,note]) => '<div class="map-stat-card"><div class="map-stat-label">'+escapeHtml(label)+'</div><div class="map-stat-value">'+escapeHtml(value)+'</div><div class="map-stat-note">'+escapeHtml(note)+'</div></div>').join('');
+      }
+    }
+    if(suggestions){
+      if(summary.missing && summary.missing.length){
+        suggestions.innerHTML = '<strong>Suggested next scans:</strong> A fuller Field Map helps the Twin compare pressure, support, urgency, reversibility, and future agency across your life.'
+          + '<div class="suggestion-chips">' + summary.missing.map(t => '<button type="button" class="suggestion-chip" onclick="startSuggestedFieldScan(\''+t.key+'\')">'+escapeHtml(t.label)+'</button>').join('') + '</div>';
+      } else {
+        suggestions.innerHTML = '<strong>Field Map coverage is broad.</strong> You can now use Context Assembly to describe how these fields combine into the situation you are actually navigating.';
+      }
+    }
+    const ta = document.getElementById('context-assembly-text');
+    const ctx = getContextAssembly();
+    if(ta && document.activeElement !== ta && ta.value !== (ctx.text || '')) ta.value = ctx.text || '';
+    const status = document.getElementById('context-assembly-status');
+    if(status){
+      status.textContent = ctx.text ? 'Context Assembly saved locally' + (ctx.updatedAt ? ' at ' + new Date(ctx.updatedAt).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : '') + '.' : 'Context Assembly is saved locally and included in JSON export/import.';
+    }
+  }
+
+  function startSuggestedFieldScan(type){
+    showWorkspace('field');
+    const select = document.getElementById('field-scan-type');
+    if(select) select.value = FIELD_TYPES.some(t => t.key === type) ? type : 'custom';
+    const env = document.getElementById('field-environment');
+    if(env){
+      const label = getFieldTypeLabel(type);
+      if(!env.value.trim()) env.value = label + ': ';
+      env.scrollIntoView({ behavior:'smooth', block:'center' });
+      setTimeout(() => env.focus(), 250);
+    }
+  }
+  window.startSuggestedFieldScan = startSuggestedFieldScan;
+
+  function saveContextAssemblyFromInput(){
+    const ta = document.getElementById('context-assembly-text');
+    const text = ta ? ta.value.trim() : '';
+    setContextAssembly({ text, updatedAt:new Date().toISOString() });
+    renderFieldMapDashboard();
+  }
+  window.saveContextAssemblyFromInput = saveContextAssemblyFromInput;
+
+  function markContextAssemblyUnsaved(){
+    const status = document.getElementById('context-assembly-status');
+    if(status) status.textContent = 'Unsaved Context Assembly changes. Save before export or restore.';
+  }
+  window.markContextAssemblyUnsaved = markContextAssemblyUnsaved;
+
+  function fieldMapPromptBase(){
+    const scans = getFieldScans();
+    const summary = buildFieldMapSummary(scans);
+    const ctx = getContextAssembly();
+    return 'FIELD MAP SUMMARY:\n'
+      + 'Mapped fields: ' + summary.count + '\n'
+      + 'High-risk fields: ' + summary.highRisk + '\n'
+      + 'Moderate-risk fields: ' + summary.moderateRisk + '\n'
+      + 'Largest suppression gap: ' + (summary.largestGap ? (summary.largestGap.title + ' | gap ' + summary.largestGap.suppressionGap) : 'not available') + '\n'
+      + 'Highest stress: ' + (summary.highestStress ? (summary.highestStress.title + ' | stress ' + summary.highestStress.stressLoad) : 'not available') + '\n'
+      + 'Strongest routing: ' + (summary.strongestRouting ? (summary.strongestRouting.title + ' | perceived capacity ' + summary.strongestRouting.perceivedCapacity) : 'not available') + '\n'
+      + 'Saved Context Assembly: ' + (ctx.text || '[none yet]') + '\n\n'
+      + 'SCANS:\n' + scans.map((s, i) => (i+1) + '. ' + getFieldTypeLabel(s.scanType) + ' — ' + (s.title || s.environment || 'Field') + '\nRisk: ' + (s.riskLabel || s.riskLevel || 'unknown') + ' | gap: ' + (s.suppressionGap || 0) + ' | stress: ' + (s.stressLoad || 0) + '\nSummary: ' + (s.summary || '') + '\nBioBond/support: ' + (s.bioBond || '') + '\nPossible next move: ' + (s.nextMove || '')).join('\n\n');
+  }
+
+  function askTwinAboutFieldMap(){
+    showWorkspace('twin');
+    const scans = getFieldScans();
+    if(!scans.length){ alert('Create at least one Field Scan before asking the Twin about your Field Map.'); return; }
+    const input = document.getElementById('chat-input');
+    if(input){
+      input.value = 'I want you to help me understand my Field Map as a combined situation-context, not as separate fragments. Please identify what the fields create together, where my agency seems most supported, where it seems most suppressed, what may need another scan, and what question I should ask before choosing a next move. Do not decide for me. Help me see the map.\n\n' + fieldMapPromptBase();
+      input.focus();
+      input.scrollIntoView({ behavior:'smooth', block:'center' });
+      setTimeout(() => sendToTwin(), 50);
+    }
+  }
+  window.askTwinAboutFieldMap = askTwinAboutFieldMap;
+
+  function askTwinAboutContextAssembly(){
+    showWorkspace('twin');
+    saveContextAssemblyFromInput();
+    const ctx = getContextAssembly();
+    if(!ctx.text || ctx.text.trim().length < 20){ alert('Write and save a little Context Assembly first.'); return; }
+    const input = document.getElementById('chat-input');
+    if(input){
+      input.value = 'I wrote a Context Assembly from my Field Map. Please help me think through it as a meta-constructor problem: what context is being created by my fields, what appears to be my internal priority structure, what causal sequence might preserve future agency, and what should I not sacrifice? Ask one follow-up question rather than deciding for me.\n\n' + fieldMapPromptBase();
+      input.focus();
+      input.scrollIntoView({ behavior:'smooth', block:'center' });
+      setTimeout(() => sendToTwin(), 50);
+    }
+  }
+  window.askTwinAboutContextAssembly = askTwinAboutContextAssembly;
+
+  function renderFieldScans(){
+    const list = document.getElementById('field-scan-list');
+    if(!list) return;
+    const scans = getFieldScans();
+    if(scans.length === 0){
+      list.innerHTML = '<div class="empty">No Field Scans saved yet. Create one to map a system you are navigating.</div>';
+      return;
+    }
+    list.innerHTML = '<div class="status-line" style="color:var(--teal);font-weight:900;">SAVED FIELD SCANS</div>' + scans.slice().reverse().map(s => {
+      return '<div class="field-scan-card">'
+        + '<div class="field-type-badge">' + escapeHtml(getFieldTypeLabel(s.scanType)) + '</div>'
+        + '<div class="field-risk ' + escapeHtml(s.riskLevel || 'moderate') + '">' + escapeHtml(s.riskLabel || 'Field scan') + '</div>'
+        + '<div class="capsule-title">' + escapeHtml(s.title || 'Navigator Field Scan') + '</div>'
+        + '<div class="capsule-summary">' + escapeHtml(s.summary || '') + '</div>'
+        + '<div class="journal-entry-meta">gap ' + escapeHtml(String(s.suppressionGap || 0)) + ' · raw ' + escapeHtml(String(s.rawCapacity || 0)) + ' · perceived ' + escapeHtml(String(s.perceivedCapacity || 0)) + ' · stress ' + escapeHtml(String(s.stressLoad || 0)) + '</div>'
+        + '<div class="entry-actions">'
+        + '<button class="btn small ghost" type="button" onclick="askTwinAboutFieldScan(\'' + s.id + '\')">Ask Twin</button>'
+        + '<button class="btn small primary" type="button" onclick="generateMoveCardsForScanId(\'' + s.id + '\')">Generate Move Cards</button>'
+        + '<button class="btn small danger" type="button" onclick="deleteFieldScan(\'' + s.id + '\')">Delete</button>'
+        + '</div></div>';
+    }).join('');
+  }
+
+  function deleteFieldScan(id){
+    if(!confirm('Delete this Navigator Field Scan?')) return;
+    setFieldScans(getFieldScans().filter(s => s.id !== id));
+    const removedMoveIds = getMoveCards().filter(m => m.fieldScanId === id).map(m => m.id);
+    setMoveCards(getMoveCards().filter(m => m.fieldScanId !== id));
+    setPendingMoveCards(getPendingMoveCards().filter(m => m.fieldScanId !== id));
+    if(removedMoveIds.includes(getCurrentMoveId())) setCurrentMoveId('');
+    const plan = getCurrentMovePlan();
+    if(plan && removedMoveIds.includes(plan.moveId)) setCurrentMovePlan(null);
+    renderFieldScans();
+    renderFieldMapDashboard();
+    renderMoveStudio();
+    renderWorkspaceDashboard();
+    applyPanelStates();
+  }
+  window.deleteFieldScan = deleteFieldScan;
+
+  function buildFieldScanTwinPrompt(scan){
+    return 'I created a Navigator Field Scan and want you, as my Twin, to help me interpret it without treating it as a diagnosis or a score. Please reflect what this field may be doing to my agency, where the suppression gap may be coming from, what BioBond support appears available, and what next agency-preserving move seems most coherent. Ask one follow-up question.\n\nFIELD SCAN:\n'
+      + 'Field type: ' + getFieldTypeLabel(scan.scanType) + '\n'
+      + 'System/environment: ' + scan.environment + '\n'
+      + 'Rewards: ' + scan.rewards + '\n'
+      + 'Punishes/makes costly: ' + scan.punishes + '\n'
+      + 'Effort routes through: ' + scan.routes + '\n'
+      + 'Effort disappears into: ' + scan.lost + '\n'
+      + 'Raw capacity: ' + scan.rawCapacity + '\n'
+      + 'Perceived capacity: ' + scan.perceivedCapacity + '\n'
+      + 'Suppression gap: ' + scan.suppressionGap + '\n'
+      + 'Stress/survival pressure: ' + scan.stressLoad + '\n'
+      + 'BioBond/support: ' + scan.bioBond + '\n'
+      + 'Next agency-preserving move: ' + scan.nextMove;
+  }
+
+  function askTwinAboutFieldScan(id){
+    showWorkspace('twin');
+    const scan = getFieldScans().find(s => s.id === id) || window.__pendingFieldScan;
+    if(!scan){ alert('Could not find that Field Scan.'); return; }
+    const input = document.getElementById('chat-input');
+    if(input){
+      input.value = buildFieldScanTwinPrompt(scan);
+      input.focus();
+      input.scrollIntoView({ behavior:'smooth', block:'center' });
+      setTimeout(() => sendToTwin(), 50);
+    }
+  }
+  window.askTwinAboutFieldScan = askTwinAboutFieldScan;
+
+  function normalizeImportedFieldScan(s){
+    const raw = Math.max(0, Math.min(100, Number(s && s.rawCapacity) || 0));
+    const perceived = Math.max(0, Math.min(100, Number(s && s.perceivedCapacity) || 0));
+    const stress = Math.max(0, Math.min(100, Number(s && s.stressLoad) || 0));
+    const gap = Math.max(0, Number(s && s.suppressionGap) || (raw - perceived));
+    const risk = classifyFieldRisk(gap, stress);
+    return {
+      id: (s && s.id) || uid('field'),
+      title: String((s && s.title) || (s && s.environment) || 'Imported Field Scan').slice(0, 120),
+      scanType: FIELD_TYPES.some(t => t.key === (s && s.scanType)) ? s.scanType : 'custom',
+      fieldType: getFieldTypeLabel(FIELD_TYPES.some(t => t.key === (s && s.scanType)) ? s.scanType : 'custom'),
+      environment: String((s && s.environment) || '').slice(0, 1000),
+      rewards: String((s && s.rewards) || '').slice(0, 1200),
+      punishes: String((s && s.punishes) || '').slice(0, 1200),
+      routes: String((s && s.routes) || '').slice(0, 1200),
+      lost: String((s && s.lost) || '').slice(0, 1200),
+      bioBond: String((s && s.bioBond) || '').slice(0, 1200),
+      nextMove: String((s && s.nextMove) || '').slice(0, 1200),
+      rawCapacity: raw,
+      perceivedCapacity: perceived,
+      stressLoad: stress,
+      suppressionGap: gap,
+      riskLevel: ['low','moderate','high'].includes(s && s.riskLevel) ? s.riskLevel : risk.level,
+      riskLabel: String((s && s.riskLabel) || risk.label).slice(0, 80),
+      summary: String((s && s.summary) || '').slice(0, 2200),
+      createdAt: (s && s.createdAt) || new Date().toISOString(),
+      savedAt: (s && s.savedAt) || new Date().toISOString()
+    };
+  }
+
+
+  function clampScore(n){ return Math.max(0, Math.min(100, Math.round(Number(n) || 0))); }
+
+  function moveTitleForScan(scan, pattern){
+    const field = getFieldTypeLabel(scan.scanType).replace(' Field','');
+    if(pattern === 'stabilize') return 'Stabilize the ' + field + ' field';
+    if(pattern === 'clarify') return 'Clarify how agency can route here';
+    if(pattern === 'biobond') return 'Strengthen one BioBond before acting';
+    return 'Agency-preserving move';
+  }
+
+  function generateMoveCards(scan){
+    const gap = Number(scan.suppressionGap) || 0;
+    const stress = Number(scan.stressLoad) || 0;
+    const raw = Number(scan.rawCapacity) || 0;
+    const perceived = Number(scan.perceivedCapacity) || 0;
+    const supportText = String(scan.bioBond || '').trim();
+    const hasSupport = supportText.length > 8;
+    const fieldTitle = scan.title || scan.environment || 'Field Scan';
+    const fieldType = getFieldTypeLabel(scan.scanType);
+    const base = { fieldScanId: scan.id, fieldTitle, fieldType, createdAt:new Date().toISOString(), status:'draft' };
+    return [
+      Object.assign({}, base, {
+        id: uid('move'), pattern:'stabilize', title: moveTitleForScan(scan, 'stabilize'),
+        firstAction: scan.nextMove && scan.nextMove.trim().length > 12
+          ? 'Begin with the smallest survivable version of the move already named in this scan: ' + shortText(scan.nextMove, 220)
+          : 'Reduce the immediate pressure enough to regain choice: pause, document the pressure, and choose one small action that protects time, energy, or decision space.',
+        whatPreserves: 'Preserves basic agency, energy, and future decision space before attempting a larger intervention.',
+        whatRisks: 'May feel too small or indirect if the field is demanding immediate performance or visible compliance.',
+        supportNeeded: hasSupport ? 'Use existing BioBond/support: ' + shortText(supportText, 220) : 'Identify one person, tool, boundary, or routine that can lower pressure before action.',
+        timeScale:'today / next 24 hours', urgency: clampScore(stress * .55 + gap * .35 + 12), reversibility: 82, suppressionRelief: clampScore(gap * .45 + stress * .25), futureAgencyValue: clampScore(58 + Math.min(25, gap * .25))
+      }),
+      Object.assign({}, base, {
+        id: uid('move'), pattern:'clarify', title: moveTitleForScan(scan, 'clarify'),
+        firstAction: 'Ask one clarifying question or gather one missing piece of evidence about what this field rewards, punishes, or will actually route.',
+        whatPreserves: 'Preserves interpretive accuracy and reduces the chance of acting from confusion, fear, or a false map of the field.',
+        whatRisks: 'May expose uncertainty or slow action in a field that rewards speed, certainty, or compliance.',
+        supportNeeded: 'A trusted reviewer, written notes, or a low-risk conversation that helps separate signal from noise.',
+        timeScale:'next 1–3 days', urgency: clampScore(stress * .35 + gap * .30 + 18), reversibility: 88, suppressionRelief: clampScore(gap * .55 + (raw - perceived) * .25), futureAgencyValue: clampScore(64 + Math.min(20, raw * .15))
+      }),
+      Object.assign({}, base, {
+        id: uid('move'), pattern:'biobond', title: moveTitleForScan(scan, 'biobond'),
+        firstAction: hasSupport
+          ? 'Contact, schedule, or activate the support named in this scan before making the harder move: ' + shortText(supportText, 220)
+          : 'Create or name one BioBond: a person, practice, document, tool, or community connection that helps agency remain coherent under pressure.',
+        whatPreserves: 'Preserves relational and practical support so the agent does not face the field as an isolated self.',
+        whatRisks: 'Requires asking for help, revealing need, or depending on a support channel that may not be fully reliable.',
+        supportNeeded: hasSupport ? shortText(supportText, 220) : 'One reliable support source that can help maintain coherence, evidence, confidence, or time.',
+        timeScale:'this week', urgency: clampScore(stress * .35 + gap * .35 + (hasSupport ? 10 : 22)), reversibility: 72, suppressionRelief: clampScore(gap * .62 + stress * .18), futureAgencyValue: clampScore(70 + Math.min(20, (raw + perceived) * .10))
+      })
+    ];
+  }
+
+
+  function checkBackForMove(card){
+    const urgency = Number(card && card.urgency) || 0;
+    const scale = String((card && card.timeScale) || '').toLowerCase();
+    if(urgency >= 78 || scale.includes('today') || scale.includes('24')) return 'Check back within 24 hours.';
+    if(urgency >= 55 || scale.includes('1–3') || scale.includes('1-3')) return 'Check back in 48 hours.';
+    return 'Check back within one week, or sooner if pressure changes.';
+  }
+
+  function buildCurrentMovePlan(card){
+    const field = card.fieldTitle || card.fieldType || 'selected field';
+    const urgency = Number(card.urgency) || 0;
+    const relief = Number(card.suppressionRelief) || 0;
+    const future = Number(card.futureAgencyValue) || 0;
+    const why = 'This move is worth considering now because it may preserve agency in ' + field + ' while balancing urgency (' + urgency + '), suppression relief (' + relief + '), and future agency value (' + future + '). This is a reason to deliberate, not a command to act.';
+    return {
+      id: uid('plan'),
+      moveId: card.id,
+      moveTitle: card.title || 'Current Move',
+      field: field,
+      whyNow: why,
+      firstSmallAction: card.firstAction || 'Name the smallest first step that can be taken without making an irreversible commitment.',
+      supportNeeded: card.supportNeeded || 'Name one person, practice, document, tool, or community support that can help this move remain coherent.',
+      riskToWatch: card.whatRisks || 'Watch for pressure to move faster than the available evidence, support, or capacity permits.',
+      whatNotToSacrifice: card.whatPreserves ? 'Do not sacrifice the thing this move is meant to preserve: ' + card.whatPreserves : 'Do not sacrifice dignity, health, evidence, time, or the right to revise the plan when the field changes.',
+      pauseOrReviseIf: 'Pause or revise if the move requires an irreversible commitment, support becomes unavailable, stress spikes, or new evidence changes the map.',
+      checkBack: checkBackForMove(card),
+      status: 'draft',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+  }
+
+  function formatCurrentMovePlanForText(plan){
+    if(!plan) return '[no current move plan saved]';
+    return 'Move: ' + (plan.moveTitle || '') + '\nField: ' + (plan.field || '') + '\nWhy now: ' + (plan.whyNow || '') + '\nFirst small action: ' + (plan.firstSmallAction || '') + '\nSupport/BioBond: ' + (plan.supportNeeded || '') + '\nRisk to watch: ' + (plan.riskToWatch || '') + '\nDo not sacrifice: ' + (plan.whatNotToSacrifice || '') + '\nPause or revise if: ' + (plan.pauseOrReviseIf || '') + '\nCheck-back: ' + (plan.checkBack || '');
+  }
+
+  function renderCurrentMovePlan(){
+    const box = document.getElementById('current-move-plan-output');
+    const status = document.getElementById('current-move-plan-status');
+    if(!box) return;
+    const current = getMoveById(getCurrentMoveId());
+    const plan = getCurrentMovePlan();
+    if(!current){
+      if(status) status.textContent = 'No Current Move selected yet.';
+      box.innerHTML = '<div class="plan-empty"><strong>No Current Move yet.</strong><br>Use Cross-Field Move Comparison or a saved Move Card to set one move as Current. Then return here to create a small, revisable plan.</div>';
+      return;
+    }
+    const field = current.fieldTitle || current.fieldType || 'selected field';
+    if(status) status.textContent = plan && plan.moveId === current.id ? 'Plan saved for current move · ' + (plan.updatedAt ? new Date(plan.updatedAt).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : 'saved') : 'Current Move selected · plan not yet created.';
+    if(!plan || plan.moveId !== current.id){
+      box.innerHTML = '<div class="plan-empty"><strong>Current Move:</strong> ' + escapeHtml(current.title || 'Untitled move') + '<br><strong>Field:</strong> ' + escapeHtml(field) + '<br><br>Create a plan when you are ready. The plan will name why this move now, the smallest first action, needed support, risk to watch, what not to sacrifice, and when to check back.</div>';
+      return;
+    }
+    box.innerHTML = '<div class="current-move-plan-card">'
+      + '<div class="current-move-plan-title">Plan for: ' + escapeHtml(plan.moveTitle || current.title || 'Current Move') + '</div>'
+      + '<div class="current-move-plan-note"><strong>Field:</strong> ' + escapeHtml(plan.field || field) + ' · <strong>Status:</strong> ' + escapeHtml(plan.status || 'draft') + '</div>'
+      + '<div class="plan-grid">'
+      + '<div class="plan-item"><strong>Why this move now</strong>' + escapeHtml(plan.whyNow || '') + '</div>'
+      + '<div class="plan-item"><strong>First small action</strong>' + escapeHtml(plan.firstSmallAction || '') + '</div>'
+      + '<div class="plan-item"><strong>Support / BioBond</strong>' + escapeHtml(plan.supportNeeded || '') + '</div>'
+      + '<div class="plan-item"><strong>Risk to watch</strong>' + escapeHtml(plan.riskToWatch || '') + '</div>'
+      + '<div class="plan-item"><strong>Do not sacrifice</strong>' + escapeHtml(plan.whatNotToSacrifice || '') + '</div>'
+      + '<div class="plan-item"><strong>Pause or revise if</strong>' + escapeHtml(plan.pauseOrReviseIf || '') + '</div>'
+      + '<div class="plan-item"><strong>Check-back</strong>' + escapeHtml(plan.checkBack || '') + '</div>'
+      + '<div class="plan-item"><strong>Reminder</strong>This is a deliberation plan, not a command. You remain the author of the action.</div>'
+      + '</div></div>';
+  }
+  window.renderCurrentMovePlan = renderCurrentMovePlan;
+
+  function generateCurrentMovePlan(){
+    const current = getMoveById(getCurrentMoveId());
+    if(!current){ alert('Set one saved Move Card as the Current Move first.'); return; }
+    const existing = getCurrentMovePlan();
+    if(existing && existing.moveId === current.id && !confirm('Replace the saved plan for this Current Move with a new draft based on the Move Card?')) return;
+    setCurrentMovePlan(buildCurrentMovePlan(current));
+    renderCurrentMovePlan();
+    renderWorkspaceDashboard();
+  }
+  window.generateCurrentMovePlan = generateCurrentMovePlan;
+
+  function editCurrentMovePlan(){
+    const current = getMoveById(getCurrentMoveId());
+    const plan = getCurrentMovePlan();
+    if(!current){ alert('Set a Current Move first.'); return; }
+    if(!plan || plan.moveId !== current.id){ alert('Create a Current Move Plan first.'); return; }
+    const fields = [
+      ['whyNow','Why this move now'], ['firstSmallAction','First small action'], ['supportNeeded','Support / BioBond'],
+      ['riskToWatch','Risk to watch'], ['whatNotToSacrifice','What not to sacrifice'], ['pauseOrReviseIf','Pause or revise if'], ['checkBack','Check-back']
+    ];
+    const updated = Object.assign({}, plan);
+    for(const pair of fields){
+      const key = pair[0], label = pair[1];
+      const val = prompt(label + ':', updated[key] || '');
+      if(val === null) return;
+      updated[key] = String(val).slice(0, 1600);
+    }
+    updated.updatedAt = new Date().toISOString();
+    setCurrentMovePlan(updated);
+    renderCurrentMovePlan();
+    renderWorkspaceDashboard();
+  }
+  window.editCurrentMovePlan = editCurrentMovePlan;
+
+  function clearCurrentMovePlan(){
+    const plan = getCurrentMovePlan();
+    if(!plan){ renderCurrentMovePlan(); return; }
+    if(!confirm('Clear the saved Current Move Plan? The Move Card itself will remain.')) return;
+    setCurrentMovePlan(null);
+    renderCurrentMovePlan();
+    renderWorkspaceDashboard();
+  }
+  window.clearCurrentMovePlan = clearCurrentMovePlan;
+
+  function buildCurrentMovePlanPrompt(){
+    const current = getMoveById(getCurrentMoveId());
+    const plan = getCurrentMovePlan();
+    if(!current) return '';
+    const planText = plan && plan.moveId === current.id ? formatCurrentMovePlanForText(plan) : '[no plan created yet]';
+    return 'I have selected a Current Move and I want help deliberating about the plan without having the app decide for me. Please help me test whether the plan is small enough, agency-preserving, supported, reversible where possible, and aligned with my larger Field Map and Context Assembly. Identify one strength, one risk, one support/BioBond to activate, one possible revision, and one final question I should answer before acting.\n\nCURRENT MOVE:\nTitle: ' + (current.title || '') + '\nField: ' + (current.fieldTitle || '') + ' — ' + (current.fieldType || '') + '\nFirst action from Move Card: ' + (current.firstAction || '') + '\nPreserves: ' + (current.whatPreserves || '') + '\nRisks: ' + (current.whatRisks || '') + '\nSupport: ' + (current.supportNeeded || '') + '\nScores: urgency ' + (current.urgency || 0) + ', reversibility ' + (current.reversibility || 0) + ', suppression relief ' + (current.suppressionRelief || 0) + ', future agency ' + (current.futureAgencyValue || 0) + '\n\nCURRENT MOVE PLAN:\n' + planText + '\n\nFIELD MAP AND CONTEXT:\n' + fieldMapPromptBase();
+  }
+
+  function askTwinAboutCurrentMovePlan(){
+    const current = getMoveById(getCurrentMoveId());
+    if(!current){ alert('Set a Current Move first.'); return; }
+    showWorkspace('twin');
+    const input = document.getElementById('chat-input');
+    if(input){
+      input.value = buildCurrentMovePlanPrompt();
+      input.focus();
+      input.scrollIntoView({ behavior:'smooth', block:'center' });
+      setTimeout(() => sendToTwin(), 50);
+    }
+  }
+  window.askTwinAboutCurrentMovePlan = askTwinAboutCurrentMovePlan;
+
+  function renderMoveStudio(){
+    const select = document.getElementById('move-scan-select');
+    const scans = getFieldScans();
+    if(select){
+      if(scans.length === 0){
+        select.innerHTML = '<option value="">No saved Field Scans yet</option>';
+      } else {
+        const current = select.value;
+        select.innerHTML = scans.slice().reverse().map(s => '<option value="' + escapeHtml(s.id) + '">' + escapeHtml((s.title || s.environment || 'Field Scan') + ' — ' + getFieldTypeLabel(s.scanType)) + '</option>').join('');
+        if(current && scans.some(s => s.id === current)) select.value = current;
+      }
+    }
+    renderPendingMoveCards();
+    renderSavedMoveCards();
+    renderMoveComparison();
+    renderCurrentMovePlan();
+  }
+
+  function renderMoveCard(card, pending){
+    const cls = 'move-card' + (pending ? '' : ' saved') + (card.status === 'not_now' ? ' not-now' : '');
+    const isCurrent = !pending && card.id === getCurrentMoveId();
+    const status = pending ? 'DRAFT — not saved yet' : (card.status === 'not_now' ? 'SAVED · MARKED NOT NOW' : 'SAVED MOVE CARD');
+    return '<div class="' + cls + '">'
+      + '<div class="move-card-meta">' + escapeHtml(status) + ' · ' + escapeHtml(card.fieldType || 'Field') + (isCurrent ? '<span class="current-move-badge">Current</span>' : '') + '</div>'
+      + '<div class="move-card-title">' + escapeHtml(card.title || 'Agency-preserving move') + '</div>'
+      + '<div class="capsule-summary"><strong>First action:</strong> ' + escapeHtml(card.firstAction || '') + '</div>'
+      + '<div class="move-card-grid">'
+      + '<div class="move-mini"><strong>What this preserves</strong>' + escapeHtml(card.whatPreserves || '') + '</div>'
+      + '<div class="move-mini"><strong>What this risks</strong>' + escapeHtml(card.whatRisks || '') + '</div>'
+      + '<div class="move-mini"><strong>Support needed</strong>' + escapeHtml(card.supportNeeded || '') + '</div>'
+      + '<div class="move-mini"><strong>Time scale</strong>' + escapeHtml(card.timeScale || 'near-term') + '</div>'
+      + '</div>'
+      + '<div class="move-score-row">'
+      + '<span class="move-score">Urgency ' + escapeHtml(String(card.urgency || 0)) + '</span>'
+      + '<span class="move-score">Reversibility ' + escapeHtml(String(card.reversibility || 0)) + '</span>'
+      + '<span class="move-score">Suppression relief ' + escapeHtml(String(card.suppressionRelief || 0)) + '</span>'
+      + '<span class="move-score">Future agency ' + escapeHtml(String(card.futureAgencyValue || 0)) + '</span>'
+      + '</div>'
+      + '<div class="entry-actions">'
+      + (pending
+        ? '<button class="btn small primary" type="button" onclick="savePendingMoveCard(\'' + card.id + '\')">Save Move</button>'
+          + '<button class="btn small ghost" type="button" onclick="askTwinAboutMoveCard(\'' + card.id + '\', true)">Ask Twin</button>'
+          + '<button class="btn small ghost" type="button" onclick="editPendingMoveCard(\'' + card.id + '\')">Edit Draft</button>'
+          + '<button class="btn small danger" type="button" onclick="discardPendingMoveCard(\'' + card.id + '\')">Discard</button>'
+        : '<button class="btn small ghost" type="button" onclick="askTwinAboutMoveCard(\'' + card.id + '\', false)">Ask Twin</button>'
+          + '<button class="btn small ghost" type="button" onclick="editSavedMoveCard(\'' + card.id + '\')">Edit</button>'
+          + '<button class="btn small ghost" type="button" onclick="toggleMoveNotNow(\'' + card.id + '\')">' + (card.status === 'not_now' ? 'Reactivate' : 'Mark Not Now') + '</button>'
+          + '<button class="btn small ghost" type="button" onclick="setCurrentMove(\'' + card.id + '\')">' + (isCurrent ? 'Clear Current' : 'Set Current') + '</button>'
+          + '<button class="btn small danger" type="button" onclick="deleteMoveCard(\'' + card.id + '\')">Delete</button>')
+      + '</div></div>';
+  }
+
+  function renderPendingMoveCards(){
+    const box = document.getElementById('pending-move-cards');
+    if(!box) return;
+    const pending = getPendingMoveCards();
+    if(!pending.length){ box.innerHTML = '<div class="empty">No draft Move Cards. Choose a saved Field Scan and generate options.</div>'; return; }
+    box.innerHTML = '<div class="status-line" style="color:var(--gold);font-weight:900;">DRAFT MOVE CARDS — review before saving</div>' + pending.map(c => renderMoveCard(c, true)).join('');
+  }
+
+  function renderSavedMoveCards(){
+    const box = document.getElementById('saved-move-cards');
+    if(!box) return;
+    const saved = getMoveCards();
+    if(!saved.length){ box.innerHTML = '<div class="empty">No saved Move Cards yet. Saved moves will appear here and remain available for Twin deliberation.</div>'; return; }
+    box.innerHTML = '<div class="status-line" style="color:var(--teal);font-weight:900;">SAVED MOVE CARDS</div>' + saved.slice().reverse().map(c => renderMoveCard(c, false)).join('');
+  }
+
+  function generateMoveCardsForScanId(id){
+    showWorkspace('moves');
+    const scan = getFieldScans().find(s => s.id === id);
+    if(!scan){ alert('Choose a saved Field Scan first.'); return; }
+    setPendingMoveCards(generateMoveCards(scan));
+    setPanelOpen('moveCards', true);
+    renderMoveStudio();
+    applyPanelStates();
+    const shell = document.getElementById('move-studio-shell');
+    if(shell) shell.scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+  window.generateMoveCardsForScanId = generateMoveCardsForScanId;
+
+  function generateMoveCardsFromSelectedScan(){
+    showWorkspace('moves');
+    const select = document.getElementById('move-scan-select');
+    const id = select ? select.value : '';
+    generateMoveCardsForScanId(id);
+  }
+  window.generateMoveCardsFromSelectedScan = generateMoveCardsFromSelectedScan;
+
+  function savePendingMoveCard(id){
+    const pending = getPendingMoveCards();
+    const card = pending.find(c => c.id === id);
+    if(!card) return;
+    const saved = Object.assign({}, card, { status:'saved', savedAt:new Date().toISOString() });
+    setMoveCards(getMoveCards().concat([saved]));
+    setPendingMoveCards(pending.filter(c => c.id !== id));
+    renderMoveStudio();
+    applyPanelStates();
+  }
+  window.savePendingMoveCard = savePendingMoveCard;
+
+  function saveAllPendingMoveCards(){
+    const pending = getPendingMoveCards();
+    if(!pending.length){ alert('No draft Move Cards to save.'); return; }
+    const now = new Date().toISOString();
+    setMoveCards(getMoveCards().concat(pending.map(c => Object.assign({}, c, { status:'saved', savedAt:now }))));
+    setPendingMoveCards([]);
+    renderMoveStudio();
+    applyPanelStates();
+  }
+  window.saveAllPendingMoveCards = saveAllPendingMoveCards;
+
+  function discardPendingMoveCard(id){
+    setPendingMoveCards(getPendingMoveCards().filter(c => c.id !== id));
+    renderMoveStudio();
+    applyPanelStates();
+  }
+  window.discardPendingMoveCard = discardPendingMoveCard;
+
+  function clearPendingMoveCards(){
+    if(!getPendingMoveCards().length) return;
+    if(!confirm('Clear all draft Move Cards? Saved Move Cards will remain.')) return;
+    setPendingMoveCards([]);
+    renderMoveStudio();
+    applyPanelStates();
+  }
+  window.clearPendingMoveCards = clearPendingMoveCards;
+
+  function editMoveCardObject(card){
+    const title = prompt('Move title:', card.title || '');
+    if(title === null) return null;
+    const firstAction = prompt('First small action:', card.firstAction || '');
+    if(firstAction === null) return null;
+    const supportNeeded = prompt('Support / BioBond needed:', card.supportNeeded || '');
+    if(supportNeeded === null) return null;
+    return Object.assign({}, card, {
+      title: String(title).trim().slice(0, 140) || card.title,
+      firstAction: String(firstAction).trim().slice(0, 1200) || card.firstAction,
+      supportNeeded: String(supportNeeded).trim().slice(0, 1200) || card.supportNeeded
+    });
+  }
+
+  function editPendingMoveCard(id){
+    const cards = getPendingMoveCards();
+    const idx = cards.findIndex(c => c.id === id);
+    if(idx < 0) return;
+    const edited = editMoveCardObject(cards[idx]);
+    if(!edited) return;
+    cards[idx] = edited;
+    setPendingMoveCards(cards);
+    renderMoveStudio();
+  }
+  window.editPendingMoveCard = editPendingMoveCard;
+
+  function editSavedMoveCard(id){
+    const cards = getMoveCards();
+    const idx = cards.findIndex(c => c.id === id);
+    if(idx < 0) return;
+    const edited = editMoveCardObject(cards[idx]);
+    if(!edited) return;
+    cards[idx] = Object.assign({}, edited, { savedAt: cards[idx].savedAt || new Date().toISOString() });
+    setMoveCards(cards);
+    renderMoveStudio();
+  }
+  window.editSavedMoveCard = editSavedMoveCard;
+
+  function toggleMoveNotNow(id){
+    const cards = getMoveCards();
+    const idx = cards.findIndex(c => c.id === id);
+    if(idx < 0) return;
+    cards[idx].status = cards[idx].status === 'not_now' ? 'saved' : 'not_now';
+    setMoveCards(cards);
+    renderMoveStudio();
+    applyPanelStates();
+  }
+  window.toggleMoveNotNow = toggleMoveNotNow;
+
+  function deleteMoveCard(id){
+    if(!confirm('Delete this Move Card?')) return;
+    setMoveCards(getMoveCards().filter(c => c.id !== id));
+    if(getCurrentMoveId() === id) setCurrentMoveId('');
+    const plan = getCurrentMovePlan();
+    if(plan && plan.moveId === id) setCurrentMovePlan(null);
+    setMoveCompareSelection(getMoveCompareSelection().filter(x => x !== id));
+    renderMoveStudio();
+    renderWorkspaceDashboard();
+    applyPanelStates();
+  }
+  window.deleteMoveCard = deleteMoveCard;
+
+
+  function supportReadinessScore(card){
+    const text = String((card && card.supportNeeded) || '').trim().toLowerCase();
+    if(!text) return 20;
+    if(text.includes('create or name') || text.includes('one reliable support')) return 42;
+    if(text.length > 45) return 78;
+    return 62;
+  }
+
+  function moveLensLabel(lens){
+    return {
+      balanced:'Balanced agency', urgent:'Most urgent pressure', future_agency:'Strongest future agency',
+      suppression_relief:'Largest suppression relief', support_ready:'Most support-ready', low_risk:'Lowest-risk first move'
+    }[lens || 'balanced'] || 'Balanced agency';
+  }
+
+  function scoreMoveForLens(card, lens){
+    const u = Number(card.urgency) || 0;
+    const r = Number(card.reversibility) || 0;
+    const s = Number(card.suppressionRelief) || 0;
+    const f = Number(card.futureAgencyValue) || 0;
+    const support = supportReadinessScore(card);
+    switch(lens){
+      case 'urgent': return u;
+      case 'future_agency': return f;
+      case 'suppression_relief': return s;
+      case 'support_ready': return support * .52 + r * .18 + f * .20 + s * .10;
+      case 'low_risk': return r * .58 + support * .22 + (100 - Math.min(100, u)) * .20;
+      case 'balanced':
+      default: return u * .18 + r * .14 + s * .22 + f * .28 + support * .18;
+    }
+  }
+
+  function getMoveById(id){ return getMoveCards().find(m => m.id === id); }
+
+  function cleanMoveComparisonSelection(){
+    const cards = getMoveCards();
+    const ids = getMoveCompareSelection().filter(id => cards.some(c => c.id === id)).slice(0,4);
+    if(ids.join('|') !== getMoveCompareSelection().join('|')) setMoveCompareSelection(ids);
+    return ids;
+  }
+
+  function setMoveComparisonLensFromSelect(){
+    const sel = document.getElementById('move-comparison-lens');
+    setMoveComparisonLens(sel ? sel.value : 'balanced');
+    renderMoveComparison();
+  }
+  window.setMoveComparisonLensFromSelect = setMoveComparisonLensFromSelect;
+
+  function toggleMoveCompareSelection(id, checked){
+    let ids = cleanMoveComparisonSelection();
+    if(checked){
+      if(!ids.includes(id)) ids.push(id);
+      if(ids.length > 4){
+        alert('Choose up to four moves for comparison. Clear one selection before adding another.');
+        renderMoveComparison();
+        return;
+      }
+    } else {
+      ids = ids.filter(x => x !== id);
+    }
+    setMoveCompareSelection(ids);
+    renderMoveComparison();
+  }
+  window.toggleMoveCompareSelection = toggleMoveCompareSelection;
+
+  function autoSelectComparisonMoves(){
+    const cards = getMoveCards().filter(c => c.status !== 'not_now');
+    if(!cards.length){ alert('Save at least one active Move Card first.'); return; }
+    const selected = cards.slice().sort((a,b) => scoreMoveForLens(b, 'balanced') - scoreMoveForLens(a, 'balanced')).slice(0, Math.min(3, cards.length)).map(c => c.id);
+    setMoveCompareSelection(selected);
+    renderMoveComparison();
+  }
+  window.autoSelectComparisonMoves = autoSelectComparisonMoves;
+
+  function clearMoveComparisonSelection(){
+    setMoveCompareSelection([]);
+    renderMoveComparison();
+  }
+  window.clearMoveComparisonSelection = clearMoveComparisonSelection;
+
+  function setCurrentMove(id){
+    if(getCurrentMoveId() === id) setCurrentMoveId('');
+    else setCurrentMoveId(id);
+    renderMoveStudio();
+    renderCurrentMovePlan();
+    renderWorkspaceDashboard();
+  }
+  window.setCurrentMove = setCurrentMove;
+
+  function renderMoveComparison(){
+    const selector = document.getElementById('move-comparison-selector');
+    const output = document.getElementById('move-comparison-output');
+    const status = document.getElementById('move-comparison-status');
+    const lensSelect = document.getElementById('move-comparison-lens');
+    if(!selector || !output) return;
+    const cards = getMoveCards();
+    const selectedIds = cleanMoveComparisonSelection();
+    const selected = selectedIds.map(getMoveById).filter(Boolean);
+    const lens = getMoveComparisonLens();
+    if(lensSelect) lensSelect.value = lens;
+    const activeCount = cards.filter(c => c.status !== 'not_now').length;
+    const current = getMoveById(getCurrentMoveId());
+    if(status) status.textContent = cards.length
+      ? activeCount + ' active · ' + (cards.length - activeCount) + ' not now' + (current ? ' · Current: ' + truncateText(current.title || 'Current move', 60) : ' · no current move selected')
+      : 'No saved Move Cards yet. Generate cards from a Field Scan first.';
+    if(!cards.length){
+      selector.innerHTML = '<div class="empty">No saved Move Cards yet. Generate and save moves below, then return here to compare them across fields.</div>';
+      output.innerHTML = '<div class="empty">Comparison will appear here after you save and select at least two Move Cards.</div>';
+      return;
+    }
+    selector.innerHTML = cards.slice().reverse().map(c => {
+      const checked = selectedIds.includes(c.id) ? ' checked' : '';
+      const disabled = (!checked && selectedIds.length >= 4) ? ' disabled' : '';
+      const notNow = c.status === 'not_now' ? ' · NOT NOW' : '';
+      return '<label class="compare-option">'
+        + '<input type="checkbox" onchange="toggleMoveCompareSelection(\'' + c.id + '\', this.checked)"' + checked + disabled + ' />'
+        + '<span><span class="compare-option-title">' + escapeHtml(c.title || 'Move Card') + (c.id === getCurrentMoveId() ? '<span class="current-move-badge">Current</span>' : '') + '</span>'
+        + '<span class="compare-option-meta">' + escapeHtml(c.fieldTitle || 'Field') + ' · ' + escapeHtml(c.fieldType || 'Field') + notNow + '</span>'
+        + '<span class="compare-option-note">' + escapeHtml(truncateText(c.firstAction || '', 130)) + '</span></span></label>';
+    }).join('');
+    if(selected.length < 2){
+      output.innerHTML = '<div class="comparison-readout"><strong>Select two to four moves.</strong><br>This tool is designed for comparison, not command. It becomes useful when there are multiple plausible moves competing for limited attention.</div>';
+      return;
+    }
+    const ranked = selected.slice().sort((a,b) => scoreMoveForLens(b, lens) - scoreMoveForLens(a, lens));
+    const top = ranked[0];
+    const lensText = moveLensLabel(lens);
+    const rows = ranked.map(c => '<tr>'
+      + '<td><strong>' + escapeHtml(c.title || 'Move') + '</strong><br><span style="color:var(--dim);">' + escapeHtml(c.fieldType || c.fieldTitle || 'Field') + '</span></td>'
+      + '<td>' + Math.round(scoreMoveForLens(c, lens)) + '</td>'
+      + '<td>' + escapeHtml(String(c.urgency || 0)) + '</td>'
+      + '<td>' + escapeHtml(String(c.suppressionRelief || 0)) + '</td>'
+      + '<td>' + escapeHtml(String(c.futureAgencyValue || 0)) + '</td>'
+      + '<td>' + escapeHtml(String(c.reversibility || 0)) + '</td>'
+      + '<td>' + supportReadinessScore(c) + '</td>'
+      + '<td><button class="btn small ghost" type="button" onclick="setCurrentMove(\'' + c.id + '\')">' + (c.id === getCurrentMoveId() ? 'Clear Current' : 'Set Current') + '</button></td>'
+      + '</tr>').join('');
+    output.innerHTML = '<div class="comparison-readout"><strong>Current lens: ' + escapeHtml(lensText) + '.</strong><br>Under this lens, <strong>' + escapeHtml(top.title || 'one move') + '</strong> rises to the top. This is a map reading, not a decision. Ask whether this move preserves future agency under present constraint.</div>'
+      + '<table class="comparison-table"><thead><tr><th>Move</th><th>Lens</th><th>Urgency</th><th>Relief</th><th>Future</th><th>Reversible</th><th>Support</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>'
+      + '<div class="toolbar"><button class="btn small primary" type="button" onclick="askTwinAboutComparedMoves()">Ask Twin to Deliberate These Moves</button></div>';
+  }
+
+  function buildComparedMovesPrompt(){
+    const selected = cleanMoveComparisonSelection().map(getMoveById).filter(Boolean);
+    const lens = getMoveComparisonLens();
+    const current = getMoveById(getCurrentMoveId());
+    return 'I selected several possible Agency-Preserving Move Cards from different fields. Help me deliberate across fields without deciding for me. Compare urgency, suppression relief, support/BioBond readiness, reversibility, future agency, and life-project alignment. Please identify the tradeoffs, name which move may deserve attention under the current lens, explain why this is not automatically the right choice, and ask one final question that helps me choose as the author of my life.\n\nDECISION LENS: ' + moveLensLabel(lens) + '\nCURRENT MOVE MARKED BY USER: ' + (current ? current.title : '[none]') + '\n\nSELECTED MOVES:\n' + selected.map((m,i) => (i+1) + '. ' + (m.title || 'Move') + '\nField: ' + (m.fieldTitle || '') + ' — ' + (m.fieldType || '') + '\nFirst action: ' + (m.firstAction || '') + '\nPreserves: ' + (m.whatPreserves || '') + '\nRisks: ' + (m.whatRisks || '') + '\nSupport: ' + (m.supportNeeded || '') + '\nScores: urgency ' + (m.urgency || 0) + ', reversibility ' + (m.reversibility || 0) + ', suppression relief ' + (m.suppressionRelief || 0) + ', future agency ' + (m.futureAgencyValue || 0) + ', support readiness ' + supportReadinessScore(m)).join('\n\n') + '\n\nFIELD MAP AND CONTEXT:\n' + fieldMapPromptBase();
+  }
+
+  function askTwinAboutComparedMoves(){
+    const selected = cleanMoveComparisonSelection().map(getMoveById).filter(Boolean);
+    if(selected.length < 2){ alert('Select at least two saved Move Cards before asking the Twin to deliberate.'); return; }
+    showWorkspace('twin');
+    const input = document.getElementById('chat-input');
+    if(input){
+      input.value = buildComparedMovesPrompt();
+      input.focus();
+      input.scrollIntoView({ behavior:'smooth', block:'center' });
+      setTimeout(() => sendToTwin(), 50);
+    }
+  }
+  window.askTwinAboutComparedMoves = askTwinAboutComparedMoves;
+
+  function buildMoveCardTwinPrompt(card){
+    const scan = getFieldScans().find(s => s.id === card.fieldScanId);
+    return 'I created an Agency-Preserving Move Card from one Field Scan. Help me deliberate about it without deciding for me. Please assess whether the move preserves future agency, what it might risk, what support/BioBond it requires, and what question I should ask before acting. Treat this as a possible causal sequence, not a command. Ask one follow-up question.\n\nMOVE CARD:\n'
+      + 'Title: ' + (card.title || '') + '\n'
+      + 'Field: ' + (card.fieldTitle || '') + ' — ' + (card.fieldType || '') + '\n'
+      + 'First action: ' + (card.firstAction || '') + '\n'
+      + 'What it preserves: ' + (card.whatPreserves || '') + '\n'
+      + 'What it risks: ' + (card.whatRisks || '') + '\n'
+      + 'Support needed: ' + (card.supportNeeded || '') + '\n'
+      + 'Time scale: ' + (card.timeScale || '') + '\n'
+      + 'Scores: urgency ' + (card.urgency || 0) + ', reversibility ' + (card.reversibility || 0) + ', suppression relief ' + (card.suppressionRelief || 0) + ', future agency value ' + (card.futureAgencyValue || 0) + '\n\n'
+      + (scan ? 'SOURCE FIELD SCAN:\n' + 'Environment: ' + scan.environment + '\nRewards: ' + scan.rewards + '\nPunishes: ' + scan.punishes + '\nSuppression gap: ' + scan.suppressionGap + '\nStress: ' + scan.stressLoad + '\nBioBond/support: ' + scan.bioBond + '\n' : '')
+      + '\nCONTEXT ASSEMBLY:\n' + (getContextAssembly().text || '[none saved]');
+  }
+
+  function askTwinAboutMoveCard(id, pending){
+    showWorkspace('twin');
+    const source = pending ? getPendingMoveCards() : getMoveCards();
+    const card = source.find(c => c.id === id);
+    if(!card){ alert('Could not find that Move Card.'); return; }
+    const input = document.getElementById('chat-input');
+    if(input){
+      input.value = buildMoveCardTwinPrompt(card);
+      input.focus();
+      input.scrollIntoView({ behavior:'smooth', block:'center' });
+      setTimeout(() => sendToTwin(), 50);
+    }
+  }
+  window.askTwinAboutMoveCard = askTwinAboutMoveCard;
+
+
+
+  const COACH_DEFS = [
+    {
+      id:'critical-thinking', title:'Critical Thinking Coach', category:'Core Coach',
+      purpose:'Clarify a question, examine evidence, surface assumptions, test alternatives, and form a justified conclusion.',
+      tags:['evidence','assumptions','alternatives'],
+      outputs:'Issue statement, assumptions, evidence map, alternatives, conclusion limits.',
+      steps:['Name the issue or question.','Separate evidence from interpretation.','Identify assumptions and missing information.','Consider alternative explanations or perspectives.','State a justified conclusion and its limits.']
+    },
+    {
+      id:'ethical-reasoning', title:'Ethical Reasoning Coach', category:'Core Coach',
+      purpose:'Reason through an ethical situation using PRF self-awareness, other-perspective mapping, OS1/OS2 coordination, logical reasoning tools, fallacy checks, and agency-preserving next moves.',
+      tags:['PRF','OS1/OS2','fallacies'],
+      outputs:'Ethical issue map, PRF perspective, other PRFs, reasoning lenses, fallacy watch, OS2 bridge, next move.',
+      steps:['Name the ethical situation and who is affected.','Map your own PRF perspective: what seems obvious, important, or threatening from inside your worldview.','Map other PRF perspectives without collapsing them into your own.','Use deduction, induction, abduction, and analogy; note what each contributes and where each can mislead.','Check for common fallacies: straw man, false dilemma, ad hominem, appeal to authority, slippery slope, hasty generalization, confirmation bias, equivocation, red herring, and is/ought confusion.','Distinguish OS1 meaning conflict from OS2 task-level coordination.','Identify an agency-preserving next move that does not require false consensus.']
+    },
+    {
+      id:'core-traditions', title:'Core Ethics Traditions Coach', category:'Core Coach',
+      purpose:'View a dilemma through virtue ethics, deontology, consequentialism, care ethics, social contract, justice, and constructor-oriented agency.',
+      tags:['theories','comparison','limits'],
+      outputs:'Theory comparison, what each lens notices, what each lens misses, possible functional equivalences.',
+      steps:['Describe the dilemma.','Ask what virtue/character sees.','Ask what duty/rights/rules require.','Ask what consequences and harms matter.','Ask what relationships and vulnerabilities need care.','Ask what social contract or justice demands.','Ask what system redesign could preserve agency better next time.']
+    },
+    {
+      id:'ebb-chapter-template', title:'EBB Chapter Coach Template', category:'Template Coach',
+      purpose:'A placeholder template for future EBB chapter-specific coaches without loading the full curriculum yet.',
+      tags:['template','chapter','future'],
+      outputs:'Chapter concept map, key terms, self-reflection, case application, Field Scan suggestion, Move Card suggestion.',
+      steps:['Name the chapter concept.','Identify key terms.','Connect the concept to lived experience.','Apply the concept to a case or dilemma.','Create or recommend a Field Scan.','Prepare a reflection or assignment outline.']
+    },
+    {
+      id:'research-project', title:'Research Project Coach', category:'Core Coach',
+      purpose:'Help organize a research or writing project by identifying themes, open questions, audience, next section, and evidence needs.',
+      tags:['research','writing','next move'],
+      outputs:'Research theme map, unresolved questions, audience fit, next writing move, capsule suggestions.',
+      steps:['State the project and intended audience.','Identify the central thesis or problem.','Name the strongest contribution.','Identify missing evidence or conceptual gaps.','Choose the next section or next research move.','Suggest which documents should become capsules.']
+    },
+    {
+      id:'capability-engine', title:'Capability Engine Coach', category:'Applications Coach',
+      purpose:'Teach the Capability Engine through a five-lesson guided introduction, then translate it into practical Navigator use: status discipline, Three Freedoms scoring, EBB case analysis, functional equivalence, and simulation-ready variables.',
+      tags:['agency','EBB','simulation'],
+      outputs:'Lesson reflections, status map, Three Freedoms scores, capability/freedom diagnosis, stress-coherence map, functional-equivalence bridge, Navigator actions, Situation Mapper input.',
+      steps:['Complete one guided Learn / Reflect / Apply lesson if the vocabulary is new.','Name the situation, course case, workplace pressure, research issue, or life field you want to examine.','Practice formal status discipline by classifying one claim as evidence, formal analogy/modeling hypothesis, pedagogical metaphor, or user-specific inference.','Score the three capability freedoms: movement/exit, refusal/dissent, and social reconfiguration/redesign.','Connect stress, Pulse signals, Field Scans, and ATCF/coherence preservation without making clinical claims.','Identify OS2 or functional-equivalence bridges across different PRFs.','Translate the insight into one Navigator action: Field Scan, Living Thread, Move Card, Current Move, Document Capsule, or Twin conversation.','Prepare situation-mapper variables for future UCP/PA simulation work.']
+    }
+  ];
+
+  let currentCoachDraft = null;
+
+  function getCoachDef(id){ return COACH_DEFS.find(c => c.id === id) || COACH_DEFS[1]; }
+
+  const EBB_CASES = {
+    challenger:{ title:'Boisjoly / Challenger', prompt:'Use the Boisjoly / Challenger case to examine how an authority-weighted institutional architecture can suppress empirical engineering evidence, narrow refusal/dissent freedom, and create a high suppression gap under launch pressure.', movement:2, refusal:1, redesign:1, stress:'high', suppression:'high', biobond:'fragile', os2:'fragile' },
+    hanna:{ title:'Hanna / Captivity', prompt:'Use the Hanna captivity case to examine how coercive conditions restrict movement freedom while sacred-boundary and relational coherence may preserve identity integrity under extreme pressure.', movement:0, refusal:2, redesign:1, stress:'extreme', suppression:'high', biobond:'partial', os2:'fragile' },
+    franklin:{ title:'Franklin / Structural Racism', prompt:'Use the Franklin / Structural Racism case to examine how institutional racism creates downstream harms over decades that no individual-act analysis can fully account for. Consequentialism\'s strength and limitation become visible through one historian\'s life and work.', movement:2, refusal:2, redesign:3, stress:'high', suppression:'high', biobond:'partial', os2:'possible' },
+    maathai:{ title:'Maathai / Green Belt Movement', prompt:'Use Wangari Maathai and the Green Belt Movement to examine how ecological repair, women\'s agency, local action, and functional equivalence can create OS2 bridges across different communities and institutions.', movement:3, refusal:4, redesign:5, stress:'high', suppression:'moderate', biobond:'strong', os2:'strong' },
+    ai_pressure:{ title:'AI / Student Deadline Pressure', prompt:'Use a student deadline-pressure case to examine how academic institutions create conditions of survival compression — where grades, time pressure, financial consequences, and fear of failure can narrow the field of possible action. Examine the difference between academic dishonesty as a rule violation and the institutional conditions that generate pressure toward it. What does the three-freedoms framework reveal about what the student and the institution are each responsible for?', movement:2, refusal:2, redesign:2, stress:'high', suppression:'moderate', biobond:'low', os2:'possible' },
+    workplace:{ title:'Workplace / Moral Stress', prompt:'Use a workplace moral-stress case to examine the difference between personal failure and institutional suppression, focusing on documentation, dissent, boundary-setting, BioBond support, and career/identity protection.', movement:2, refusal:2, redesign:2, stress:'high', suppression:'moderate_high', biobond:'partial', os2:'possible' },
+    custom:{ title:'My own situation', prompt:'I want to examine a real situation in my life where my agency feels constrained. I need to map the three freedoms, identify the formal status of my claims, and prepare a situation-mapper input for future simulation.', movement:3, refusal:3, redesign:3, stress:'moderate', suppression:'moderate', biobond:'unknown', os2:'possible' }
+  };
+
+  function shouldShowCapabilityEbbPanel(id){ return id === 'capability-engine' || id === 'ebb-chapter-template'; }
+
+  function scoreOptions(selected){
+    let html = '';
+    for(let i=0;i<=5;i++) html += '<option value="' + i + '"' + (String(selected) === String(i) ? ' selected' : '') + '>' + i + ' / 5</option>';
+    return html;
+  }
+
+  const CAPABILITY_ENGINE_LESSONS = [
+    {
+      id:'agency-capability',
+      title:'1. Agency Is a Capability, Not Just a Trait',
+      shortTitle:'Agency as capability',
+      learn:'Agency is not simply willpower or personality. In Navigator language, agency is a capability that depends on the person, their PRF, their body state, available information, relationships, institutions, time pressure, and possible routes for action. The Capability Engine asks: what makes action possible here, and what blocks or suppresses it?',
+      reflect:'Name one situation where you first judged yourself as lacking discipline, courage, or clarity. What field conditions may also have shaped what was possible?',
+      apply:'Create a Journal seed or Field Scan that separates personal capacity from field conditions. Do not excuse or blame; map the conditions that route or suppress agency.',
+      prompt:'I am learning that agency is a capability, not just a trait. Help me examine one situation by separating my own PRF, my body/stress state, and the field conditions that made action easier or harder.'
+    },
+    {
+      id:'three-freedoms',
+      title:'2. The Three Freedoms and Your Field',
+      shortTitle:'Three Freedoms',
+      learn:'The Capability Engine begins with three practical freedoms: Movement / Exit Freedom, Refusal / Dissent Freedom, and Social Reconfiguration / Redesign Freedom. These are not abstract ideals. They ask whether the agent can move, pause or disagree, and reshape the situation enough for better action to become possible.',
+      reflect:'In your current school, work, family, research, or health field, which freedom is lowest: movement, refusal, or redesign? What score from 0 to 5 would you give it?',
+      apply:'Use the EBB Capability Practice panel to score the Three Freedoms. Then generate the Situation Mapper preview and use its continuation question.',
+      prompt:'Help me score my Three Freedoms in one situation: movement/exit, refusal/dissent, and redesign/reconfiguration. Then help me identify the lowest freedom and one reversible next move.'
+    },
+    {
+      id:'stress-compression',
+      title:'3. Stress, Survival Compression, and Dark Coherence',
+      shortTitle:'Stress and dark coherence',
+      learn:'Note: This lesson uses educational framing to understand institutional pressure on agency. It is not a mental health assessment, a diagnostic instrument, or therapeutic guidance. If you are experiencing significant distress, please speak with a counselor or trusted person.\n\nStress can narrow the field of possible action. Survival compression occurs when short-term safety, grades, money, approval, or threat become so dominant that the person can no longer easily access their wider values. Dark coherence names a pattern that may feel stable because it keeps the system going, but does so by shrinking agency, beauty, relationship, truth, or future possibility.',
+      reflect:'Where do you become more automatic, defensive, avoidant, or compliant under pressure? What does your Daily Pulse or recent life pattern suggest may be narrowing?',
+      apply:'Save a Daily Pulse, then ask the Twin to interpret it cautiously. Consider creating a Fear Wall or Practice Living Thread.',
+      prompt:'Help me examine whether stress or survival compression is narrowing my agency. Please treat this carefully, not clinically. Connect it to Pulse signals, possible dark coherence, and one agency-preserving action.'
+    },
+    {
+      id:'functional-equivalence',
+      title:'4. Functional Equivalence and OS2 Bridges',
+      shortTitle:'OS2 bridges',
+      learn:'People do not need identical worldviews to cooperate. OS1 refers to shared meaning, worldview, or deep interpretation. OS2 refers to task-level coordination: different PRFs may still coordinate around a shared capability, such as reducing harm, protecting evidence, preserving dignity, or keeping a future option open. Functional equivalence allows cooperation without semantic collapse.',
+      reflect:'Name a case where two people or groups disagree deeply but might still coordinate around one practical capability. What bridge could preserve difference while enabling action?',
+      apply:'Use the Ethical Reasoning Coach or Capability Engine Coach to identify one OS2 bridge in a real or course case.',
+      prompt:'Help me distinguish OS1 disagreement from OS2 coordination in this situation. Where might functional equivalence allow cooperation without forcing false consensus?'
+    },
+    {
+      id:'coherence-to-action',
+      title:'5. From Coherence to Action',
+      shortTitle:'Coherence to action',
+      learn:'Navigator reflection should not remain only in insight. A coherent next move is a small causal sequence that preserves future agency while testing reality. The user can move from reflection to Field Scan, Living Thread, Move Card, Current Move Plan, Document Capsule, Coach Note, or Twin conversation.',
+      reflect:'What is one insight from this guided introduction that should become a protected commitment, field scan, or first small move?',
+      apply:'Create one Living Thread or Move Card. Then ask the Twin to help you hold it without nagging, over-controlling, or deciding for you.',
+      prompt:'Help me convert one Capability Engine insight into a concrete Navigator action: Field Scan, Living Thread, Move Card, Current Move Plan, or Twin conversation. Keep it small, reversible, and agency-preserving.'
+    }
+  ];
+
+  function getCapabilityLesson(id){ return CAPABILITY_ENGINE_LESSONS.find(l => l.id === id) || CAPABILITY_ENGINE_LESSONS[0]; }
+
+  function formatCapabilityLessonProgressForText(progress){
+    progress = normalizeCapabilityLessonProgress(progress || getCapabilityLessonProgress());
+    const completed = progress.completed || {};
+    const reflections = progress.reflections || {};
+    return CAPABILITY_ENGINE_LESSONS.map((l,i) => {
+      return (i+1) + '. ' + l.shortTitle + ' — ' + (completed[l.id] ? 'completed' : 'open') + '\nReflection: ' + (reflections[l.id] || '[none saved]');
+    }).join('\n\n');
+  }
+
+  function getCapabilityGuidedIntroHtml(){
+    const progress = getCapabilityLessonProgress();
+    const completed = progress.completed || {};
+    const reflections = progress.reflections || {};
+    const doneCount = CAPABILITY_ENGINE_LESSONS.filter(l => completed[l.id]).length;
+    const percent = Math.round((doneCount / CAPABILITY_ENGINE_LESSONS.length) * 100);
+    const firstOpen = (CAPABILITY_ENGINE_LESSONS.find(l => !completed[l.id]) || CAPABILITY_ENGINE_LESSONS[0]).id;
+    return '<div id="capability-guided-intro" class="coach-primer-box" style="margin-top:12px;">'
+      + '<div class="card-title-row"><div><strong>Capability Engine Guided Introduction</strong><br><span class="muted">Five short lessons that teach the vocabulary before asking the user to apply it.</span></div><span class="coach-tag">' + doneCount + ' / ' + CAPABILITY_ENGINE_LESSONS.length + ' complete</span></div>'
+      + '<div class="progress"><div style="width:' + percent + '%"></div></div>'
+      + '<div class="privacy-note"><strong>Course use:</strong> Each lesson follows Learn / Reflect / Apply. Reflections are stored locally and can be saved as Coach Notes, sent to the Twin, or used to start a Field Scan, Living Thread, or Move Card.</div>'
+      + CAPABILITY_ENGINE_LESSONS.map(l => {
+          const isDone = !!completed[l.id];
+          const isOpen = l.id === firstOpen && !isDone;
+          return '<details class="help-note" ' + (isOpen ? 'open' : '') + '><summary><strong>' + escapeHtml(l.title) + '</strong> <span class="coach-tag">' + (isDone ? 'completed' : 'open') + '</span></summary>'
+            + '<div class="help-note-body">'
+            + '<div class="coach-layout">'
+            + '<div><div class="guided-card"><div class="guided-card-title">Learn</div><div class="guided-card-text">' + escapeHtml(l.learn) + '</div></div>'
+            + '<div class="guided-card"><div class="guided-card-title">Apply</div><div class="guided-card-text">' + escapeHtml(l.apply) + '</div></div></div>'
+            + '<div><div class="field"><label for="cap-lesson-reflection-' + l.id + '">Reflect</label><div class="privacy-note"><strong>Prompt:</strong> ' + escapeHtml(l.reflect) + '</div><textarea id="cap-lesson-reflection-' + l.id + '" placeholder="Write your reflection here. The prompt remains visible above while you answer.">' + escapeHtml(reflections[l.id] || '') + '</textarea></div>'
+            + '<div class="toolbar"><button class="btn small ghost" type="button" onclick="saveCapabilityLessonReflection(\'' + l.id + '\')">Save Reflection</button><button class="btn small primary" type="button" onclick="completeCapabilityLesson(\'' + l.id + '\')">Mark Complete</button><button class="btn small ghost" type="button" onclick="useCapabilityLessonPrompt(\'' + l.id + '\')">Load Prompt</button><button class="btn small ghost" type="button" onclick="saveCapabilityLessonAsCoachNote(\'' + l.id + '\')">Save Coach Note</button><button class="btn small purple" type="button" onclick="askTwinAboutCapabilityLesson(\'' + l.id + '\')">Ask Twin</button></div>'
+            + '</div></div></div></details>';
+        }).join('')
+      + '</div>';
+  }
+
+  function capabilityLessonReflectionValue(id){
+    const el = document.getElementById('cap-lesson-reflection-' + id);
+    return el ? el.value.trim().slice(0, 3000) : (getCapabilityLessonProgress().reflections[id] || '');
+  }
+
+  function saveCapabilityLessonReflection(id){
+    const progress = getCapabilityLessonProgress();
+    progress.reflections[id] = capabilityLessonReflectionValue(id);
+    progress.updatedAt = new Date().toISOString();
+    setCapabilityLessonProgress(progress);
+    const out = document.getElementById('coach-output');
+    if(out) out.textContent = 'Saved reflection for ' + getCapabilityLesson(id).title + '. It remains local unless you export JSON or send it to the Twin.';
+    renderCoaches();
+  }
+  window.saveCapabilityLessonReflection = saveCapabilityLessonReflection;
+
+  function completeCapabilityLesson(id){
+    const progress = getCapabilityLessonProgress();
+    progress.reflections[id] = capabilityLessonReflectionValue(id);
+    progress.completed[id] = new Date().toISOString();
+    progress.updatedAt = new Date().toISOString();
+    setCapabilityLessonProgress(progress);
+    renderCoaches();
+    const out = document.getElementById('coach-output');
+    if(out) out.textContent = 'Marked complete: ' + getCapabilityLesson(id).title + '. Next: use the next open lesson or save this reflection as a Coach Note.';
+  }
+  window.completeCapabilityLesson = completeCapabilityLesson;
+
+  function useCapabilityLessonPrompt(id){
+    const lesson = getCapabilityLesson(id);
+    setActiveCoachId('capability-engine');
+    const input = document.getElementById('coach-input');
+    const reflection = capabilityLessonReflectionValue(id);
+    if(input){
+      input.value = lesson.prompt + (reflection ? '\n\nMy reflection: ' + reflection : '');
+      input.focus();
+      input.scrollIntoView({ behavior:'smooth', block:'center' });
+    }
+    const out = document.getElementById('coach-output');
+    if(out) out.textContent = 'Loaded the lesson prompt into the Coach Session Arena. You can build a local note or ask the AI-assisted coach.';
+  }
+  window.useCapabilityLessonPrompt = useCapabilityLessonPrompt;
+
+  function buildCapabilityLessonNoteText(id){
+    const lesson = getCapabilityLesson(id);
+    const reflection = capabilityLessonReflectionValue(id);
+    return 'Capability Engine Guided Introduction — ' + lesson.title + '\n\nFormal status: pedagogical guide for learning the Capability Engine; user reflection is a user-specific Navigator inference unless separately supported.\n\nLearn:\n' + lesson.learn + '\n\nReflect Prompt:\n' + lesson.reflect + '\n\nUser Reflection:\n' + (reflection || '[No reflection saved yet.]') + '\n\nApply:\n' + lesson.apply + '\n\nNavigator Bridge:\nThis lesson can become a Coach Note, Journal seed, Field Scan, Living Thread, Move Card, Current Move Plan, or Twin conversation.';
+  }
+
+  function saveCapabilityLessonAsCoachNote(id){
+    const lesson = getCapabilityLesson(id);
+    const text = buildCapabilityLessonNoteText(id);
+    const note = { id:uid('coachnote'), coachId:'capability-engine', coachTitle:'Capability Engine Coach', title:'Capability Guided Lesson — ' + lesson.shortTitle, input:lesson.prompt, mode:'quick', contextUsed:{ guidedLesson:id }, summary:summarizeCoachText(text), structuredText:text, source:'guided-introduction', createdAt:new Date().toISOString(), updatedAt:new Date().toISOString(), savedAt:new Date().toISOString() };
+    setCoachNotes(getCoachNotes().concat([note]));
+    currentCoachDraft = Object.assign({}, note);
+    const out = document.getElementById('coach-output');
+    if(out) out.textContent = text + '\n\n[Saved as Coach Note.]';
+    renderCoaches();
+    renderWorkspaceDashboard();
+  }
+  window.saveCapabilityLessonAsCoachNote = saveCapabilityLessonAsCoachNote;
+
+  function askTwinAboutCapabilityLesson(id){
+    const lesson = getCapabilityLesson(id);
+    const reflection = capabilityLessonReflectionValue(id);
+    showWorkspace('twin');
+    const input = document.getElementById('chat-input');
+    if(input){
+      input.value = 'I am working through the Capability Engine Guided Introduction. Please help me reflect on this lesson as my Co-Living Twin. Do not decide for me. Connect the lesson to my Pulse, PRF, Field Scans, Living Threads, and Current Move only if available. Ask one question that helps me turn the insight into a coherent next move.\n\nLESSON: ' + lesson.title + '\nLEARN: ' + lesson.learn + '\nREFLECTION: ' + (reflection || '[No reflection written yet.]') + '\nAPPLY: ' + lesson.apply;
+      input.focus();
+    }
+  }
+  window.askTwinAboutCapabilityLesson = askTwinAboutCapabilityLesson;
+
+  function getCapabilityEbbPanelHtml(id){
+    if(!shouldShowCapabilityEbbPanel(id)) return '';
+    return '<div id="capability-ebb-panel" class="coach-primer-box" style="margin-top:12px;">'
+      + '<strong>EBB Capability Practice + Situation Mapper Prep</strong><br>'
+      + '<span class="muted">Use this panel when the Capability Engine or EBB template needs concrete course scaffolding. It teaches status discipline, scores the Three Freedoms, and prepares simulation-ready variables.</span>'
+      + '<div class="coach-layout" style="margin-top:12px;">'
+      + '<div>'
+      + '<div class="field"><label for="ebb-case-select">EBB case connector</label><select id="ebb-case-select" onchange="applyCapabilityEbbCase(this.value)">'
+      + Object.keys(EBB_CASES).map(k => '<option value="' + k + '">' + escapeHtml(EBB_CASES[k].title) + '</option>').join('')
+      + '</select></div>'
+      + '<div class="field"><label for="ebb-status-claim">Guided status-map practice: name one claim</label><textarea id="ebb-status-claim" placeholder="Example: Chronic stress can narrow deliberative capacity; or cellular competence is a useful analogy for distributed agency.">' + escapeHtml('The Thiokol/NASA decision architecture down-weighted empirical engineering evidence under authority and schedule pressure.') + '</textarea></div>'
+      + '<div class="field"><label for="ebb-status-type">Classify that claim</label><select id="ebb-status-type">'
+      + '<option value="Established / well-supported evidence">Established / well-supported evidence</option>'
+      + '<option value="Formal analogy or modeling hypothesis">Formal analogy or modeling hypothesis</option>'
+      + '<option value="Pedagogical metaphor">Pedagogical metaphor</option>'
+      + '<option value="User-specific Navigator inference">User-specific Navigator inference</option>'
+      + '</select></div>'
+      + '<div class="toolbar"><button class="btn small ghost" type="button" onclick="generateSituationMapperPreview()">Preview Situation Mapper Input</button><button class="btn small ghost" type="button" onclick="appendSituationMapperToCoachInput()">Append to Prompt</button></div>'
+      + '</div><div>'
+      + '<div class="field"><label>Three Capability Freedoms</label><div class="coach-context-grid">'
+      + '<label>Movement / Exit <select id="ebb-movement-score" onchange="updateCapabilityContinuation()">' + scoreOptions(EBB_CASES.challenger.movement) + '</select></label>'
+      + '<label>Refusal / Dissent <select id="ebb-refusal-score" onchange="updateCapabilityContinuation()">' + scoreOptions(EBB_CASES.challenger.refusal) + '</select></label>'
+      + '<label>Redesign / Reconfiguration <select id="ebb-redesign-score" onchange="updateCapabilityContinuation()">' + scoreOptions(EBB_CASES.challenger.redesign) + '</select></label>'
+      + '</div></div>'
+      + '<div class="field"><label>Simulation-relevant field signals</label><div class="coach-context-grid">'
+      + '<label>Stress load <select id="ebb-stress-select"><option value="low">low</option><option value="moderate">moderate</option><option value="high" selected>high</option><option value="extreme">extreme</option></select></label>'
+      + '<label>Suppression gap <select id="ebb-suppression-select"><option value="low">low</option><option value="moderate">moderate</option><option value="moderate_high">moderate-high</option><option value="high" selected>high</option></select></label>'
+      + '<label>BioBond support <select id="ebb-biobond-select"><option value="low">low</option><option value="partial">partial</option><option value="fragile" selected>fragile</option><option value="strong">strong</option><option value="unknown">unknown</option></select></label>'
+      + '<label>OS2 bridge potential <select id="ebb-os2-select"><option value="low">low</option><option value="fragile" selected>fragile</option><option value="possible">possible</option><option value="strong">strong</option></select></label>'
+      + '</div></div>'
+      + '<div id="ebb-continuation-question" class="privacy-note"></div>'
+      + '<pre id="ebb-sim-output" class="coach-output" style="max-height:220px;white-space:pre-wrap;">Situation Mapper preview will appear here.</pre>'
+      + '</div></div></div>';
+  }
+
+  function setElValue(id, value){ const el = document.getElementById(id); if(el) el.value = value; }
+
+  function applyCapabilityEbbCase(caseId){
+    const c = EBB_CASES[caseId] || EBB_CASES.custom;
+    const input = document.getElementById('coach-input');
+    if(input){ input.value = c.prompt; input.focus(); }
+    setElValue('ebb-movement-score', c.movement);
+    setElValue('ebb-refusal-score', c.refusal);
+    setElValue('ebb-redesign-score', c.redesign);
+    setElValue('ebb-stress-select', c.stress);
+    setElValue('ebb-suppression-select', c.suppression);
+    setElValue('ebb-biobond-select', c.biobond);
+    setElValue('ebb-os2-select', c.os2);
+    setElValue('ebb-status-claim', caseId === 'challenger' ? 'The Thiokol/NASA decision architecture down-weighted empirical engineering evidence under authority and schedule pressure.' : caseId === 'maathai' ? 'Tree planting can function as an OS2 bridge because different communities may support the same capability without sharing the same ultimate worldview.' : 'This situation can be mapped by distinguishing evidence, formal analogy, metaphor, and user-specific inference.');
+    setElValue('ebb-status-type', caseId === 'challenger' ? 'Established / well-supported evidence' : caseId === 'maathai' ? 'Formal analogy or modeling hypothesis' : 'User-specific Navigator inference');
+    updateCapabilityContinuation();
+    generateSituationMapperPreview();
+  }
+  window.applyCapabilityEbbCase = applyCapabilityEbbCase;
+
+  function getCapabilityEbbInputs(){
+    function v(id, fallback){ const el = document.getElementById(id); return el ? el.value : fallback; }
+    const caseId = v('ebb-case-select','custom');
+    return {
+      caseId,
+      caseTitle: (EBB_CASES[caseId] || EBB_CASES.custom).title,
+      statusClaim: v('ebb-status-claim',''),
+      statusType: v('ebb-status-type','User-specific Navigator inference'),
+      movementFreedom: Number(v('ebb-movement-score',3)),
+      refusalFreedom: Number(v('ebb-refusal-score',3)),
+      redesignFreedom: Number(v('ebb-redesign-score',3)),
+      stressLoad: v('ebb-stress-select','moderate'),
+      suppressionGap: v('ebb-suppression-select','moderate'),
+      bioBondSupport: v('ebb-biobond-select','unknown'),
+      os2BridgePotential: v('ebb-os2-select','possible')
+    };
+  }
+
+  function getLowestFreedom(ebb){
+    const rows = [
+      { key:'movement_freedom', label:'Movement / Exit Freedom', score:ebb.movementFreedom },
+      { key:'refusal_freedom', label:'Refusal / Dissent Freedom', score:ebb.refusalFreedom },
+      { key:'redesign_freedom', label:'Social Reconfiguration / Redesign Freedom', score:ebb.redesignFreedom }
+    ];
+    rows.sort((a,b) => a.score - b.score);
+    return rows[0];
+  }
+
+  function getContextualCapabilityQuestion(ebb){
+    const low = getLowestFreedom(ebb);
+    if(low.key === 'movement_freedom') return 'Movement/Exit is the lowest freedom. What is one reversible way to increase your room to move, seek an alternative, or change your position without creating unnecessary risk?';
+    if(low.key === 'refusal_freedom') return 'Refusal/Dissent is the lowest freedom. Where can you safely pause, question, document, ask for clarification, or express concern with support rather than isolation?';
+    return 'Redesign/Reconfiguration is the lowest freedom. What small rule, routine, relationship, expectation, or protocol could be reshaped so better action becomes possible?';
+  }
+
+  function buildSituationMapperInput(){
+    const ebb = getCapabilityEbbInputs();
+    return {
+      case: ebb.caseTitle,
+      formal_status_practice: { claim: ebb.statusClaim || '[student/user should name one claim]', classification: ebb.statusType },
+      movement_freedom: ebb.movementFreedom,
+      refusal_freedom: ebb.refusalFreedom,
+      redesign_freedom: ebb.redesignFreedom,
+      stress_load: ebb.stressLoad,
+      suppression_gap: ebb.suppressionGap,
+      bioBond_support: ebb.bioBondSupport,
+      os2_bridge_potential: ebb.os2BridgePotential,
+      lowest_freedom: getLowestFreedom(ebb),
+      continuation_question: getContextualCapabilityQuestion(ebb),
+      notes: 'Prepared by Navigator Capability Engine Coach. This is simulation-ready scaffolding, not a diagnosis or prediction.'
+    };
+  }
+
+  function generateSituationMapperPreview(){
+    const out = document.getElementById('ebb-sim-output');
+    const q = document.getElementById('ebb-continuation-question');
+    const obj = buildSituationMapperInput();
+    if(out) out.textContent = JSON.stringify(obj, null, 2);
+    if(q) q.innerHTML = '<strong>Contextual continuation question:</strong> ' + escapeHtml(obj.continuation_question);
+  }
+  window.generateSituationMapperPreview = generateSituationMapperPreview;
+
+  function updateCapabilityContinuation(){ generateSituationMapperPreview(); }
+  window.updateCapabilityContinuation = updateCapabilityContinuation;
+
+  function appendSituationMapperToCoachInput(){
+    const input = document.getElementById('coach-input');
+    if(!input) return;
+    const obj = buildSituationMapperInput();
+    input.value = (input.value ? input.value + '\n\n' : '') + 'Situation Mapper Input:\n' + JSON.stringify(obj, null, 2);
+    input.focus();
+  }
+  window.appendSituationMapperToCoachInput = appendSituationMapperToCoachInput;
+
+  function renderCoaches(){
+    const catalog = document.getElementById('coach-catalog');
+    const detail = document.getElementById('coach-active-detail');
+    const list = document.getElementById('coach-notes-list');
+    const summary = document.getElementById('summary-coachNotes');
+    if(!catalog && !detail && !list) return;
+    const activeId = getActiveCoachId();
+    const active = getCoachDef(activeId);
+    if(catalog){
+      catalog.innerHTML = COACH_DEFS.map(c => '<div class="coach-card ' + (c.id === active.id ? 'active' : '') + '" onclick="openCoach(\'' + c.id + '\')">'
+        + '<div class="coach-title">' + escapeHtml(c.title) + '</div>'
+        + '<div class="coach-purpose">' + escapeHtml(c.purpose) + '</div>'
+        + '<div class="coach-tag-row"><span class="coach-tag">' + escapeHtml(c.category) + '</span>' + (c.tags || []).map(t => '<span class="coach-tag">' + escapeHtml(t) + '</span>').join('') + '</div>'
+        + '<div class="coach-card-actions"><button class="btn small primary" type="button" onclick="event.stopPropagation(); openCoach(\'' + c.id + '\')">Open</button><button class="btn small ghost" type="button" onclick="event.stopPropagation(); showCoachPrimer(\'' + c.id + '\')">Learn</button><button class="btn small ghost" type="button" onclick="event.stopPropagation(); useCoachExample(\'' + c.id + '\')">Example</button></div>'
+        + '<div class="coach-mini-help">Open selects the coach. Learn explains the ideas. Example fills the prompt box with a starter case.</div>'
+        + '</div>').join('');
+    }
+    if(detail){
+      detail.innerHTML = '<div class="guided-card"><div class="guided-card-title">' + escapeHtml(active.title) + '</div>'
+        + '<div class="guided-card-text">' + escapeHtml(active.purpose) + '</div>'
+        + '<div class="coach-primer-box"><strong>Plain-language primer:</strong><br>' + escapeHtml(getCoachPrimerText(active.id)) + '</div>'
+        + (active.id === 'capability-engine' ? getCapabilityGuidedIntroHtml() : '')
+        + '<div class="coach-step-list">' + active.steps.map((s,i) => '<div class="coach-step"><strong>' + (i+1) + '.</strong> ' + escapeHtml(s) + '</div>').join('') + '</div>'
+        + '<div class="privacy-note"><strong>Output:</strong> ' + escapeHtml(active.outputs) + '</div>'
+        + getCapabilityEbbPanelHtml(active.id)
+        + '</div>';
+      setTimeout(() => { if(shouldShowCapabilityEbbPanel(active.id)) generateSituationMapperPreview(); }, 0);
+    }
+    const notes = getCoachNotes();
+    if(summary) summary.textContent = notes.length ? notes.length + ' saved Coach Notes. Latest: ' + (notes[notes.length - 1].title || 'Coach Note') : 'No Coach Notes saved yet.';
+    if(list){
+      if(!notes.length){ list.innerHTML = '<div class="empty">No saved Coach Notes yet. Run a Coach session and save the output when it is useful.</div>'; return; }
+      list.innerHTML = notes.slice().reverse().map(n => '<div class="coach-note">'
+        + '<div class="coach-note-meta">' + escapeHtml(n.coachTitle || 'Coach') + ' · ' + escapeHtml(new Date(n.createdAt || Date.now()).toLocaleString()) + ' · ' + escapeHtml(n.source || 'local') + '</div>'
+        + '<div class="move-card-title">' + escapeHtml(n.title || 'Coach Note') + '</div>'
+        + '<div class="capsule-summary">' + escapeHtml(n.summary || truncateText(n.structuredText || '', 260)) + '</div>'
+        + '<div class="entry-actions"><button class="btn small ghost" type="button" onclick="viewCoachNote(\'' + n.id + '\')">View</button><button class="btn small ghost" type="button" onclick="askTwinAboutCoachNote(\'' + n.id + '\')">Ask Twin</button><button class="btn small ghost" type="button" onclick="createJournalFromCoachNote(\'' + n.id + '\')">Journal Seed</button><button class="btn small danger" type="button" onclick="deleteCoachNote(\'' + n.id + '\')">Delete</button></div>'
+        + '</div>').join('');
+    }
+  }
+
+  function getCoachPrimerText(id){
+    if(id === 'ethical-reasoning'){
+      return 'This coach is a guided arena for ethical reasoning, not a verdict machine. PRF means the user\'s own Personal Reality Framework: the beliefs, rules, ontology, values, identity commitments, and experiences that make some things feel morally obvious. OS1 means shared meaning or worldview-level agreement. OS2 means task-level coordination: people may not agree about ultimate meanings but may still coordinate around a practical bridge such as reducing harm, protecting dignity, clarifying evidence, or preserving agency. The reasoning lenses help the user see how deduction, induction, abduction, and analogy each contribute and each can mislead. The fallacy check asks whether common distortions are shaping the situation before the user chooses a next move.';
+    }
+    if(id === 'critical-thinking'){
+      return 'This coach helps separate the question, evidence, assumptions, alternatives, and justified conclusion. It is useful before taking a position, answering an assignment prompt, or deciding what more information is needed.';
+    }
+    if(id === 'core-traditions'){
+      return 'This coach compares how major ethical traditions see the same dilemma. It does not force one theory to win. It asks what each tradition notices, what it may miss, and where different traditions may support functionally equivalent action.';
+    }
+    if(id === 'research-project'){
+      return 'This coach helps turn a project into a map: central problem, contribution, audience, missing evidence, next section, and next research move. It is useful with Document Capsules and PRF profile context.';
+    }
+    if(id === 'capability-engine'){
+      return 'This coach translates the Capability Engine into Navigator practice and EBB classroom use. It treats agency as a capability distributed across body, meaning, field, relationships, and social affordances. The guided introduction adds five Learn / Reflect / Apply lessons, and v3.6B adds experience-first language so students can learn the vocabulary before using the analysis panel: agency as capability, the Three Freedoms, stress and dark coherence, functional equivalence and OS2 bridges, and moving from coherence to action. It does not make medical, therapeutic, or diagnostic claims.';
+    }
+    return 'This template is a placeholder for future EBB chapter-specific coaches. It gives the structure of a chapter coach without loading the full curriculum yet.';
+  }
+
+  function getCoachExamplePrompt(id){
+    if(id === 'ethical-reasoning'){
+      return 'I am facing an ethical situation where I need to decide whether to use AI to complete a difficult assignment under deadline pressure. I want to understand my own PRF perspective, how another person or instructor might see it, what OS1 and OS2 mean in this case, which reasoning methods I am using, and what logical fallacies or distortions I should watch for.';
+    }
+    if(id === 'critical-thinking'){
+      return 'I need to evaluate a claim that sounds persuasive but may be incomplete. Help me identify the issue, evidence, assumptions, alternatives, and what conclusion is justified.';
+    }
+    if(id === 'core-traditions'){
+      return 'A professional faces pressure to follow an institutional rule that may harm a vulnerable person. Compare how virtue ethics, deontology, consequentialism, care ethics, social contract/justice, and constructor/agency thinking would approach the case.';
+    }
+    if(id === 'research-project'){
+      return 'I am developing a research project and need help clarifying its central contribution, audience, missing evidence, and next writing move.';
+    }
+    if(id === 'capability-engine'){
+      return 'I want to examine a situation where my agency feels constrained. Help me use the Capability Engine carefully: classify one claim by formal status, score movement freedom, refusal freedom, and redesign freedom, connect the situation to my Pulse/Field Scans/Living Threads, identify an OS2 or functional-equivalence bridge, and prepare situation-mapper variables for future UCP/PA simulation.';
+    }
+    return 'I want to apply a chapter concept to my lived experience and a concrete case. Help me identify key terms, a case, a Field Scan suggestion, and a reflection outline.';
+  }
+
+  function showCoachPrimer(id){
+    setActiveCoachId(id);
+    currentCoachDraft = null;
+    renderCoaches();
+    showWorkspace('apps');
+    const out = document.getElementById('coach-output');
+    if(out){
+      const def = getCoachDef(id);
+      out.textContent = def.title + ' — Plain-Language Primer\n\n' + getCoachPrimerText(id) + '\n\nHow to use it:\n1. Put your actual situation or question in the text box.\n2. Choose Quick or Full mode.\n3. Check only the memory you want included.\n4. Click Build Local Coach Note for private local structure, or Ask AI-Assisted Coach for a backend-supported response.\n5. Save the note only if it helps.';
+    }
+  }
+  window.showCoachPrimer = showCoachPrimer;
+
+  function useCoachExample(id){
+    setActiveCoachId(id);
+    renderCoaches();
+    showWorkspace('apps');
+    const input = document.getElementById('coach-input');
+    if(input){
+      input.value = getCoachExamplePrompt(id);
+      input.focus();
+      input.scrollIntoView({ behavior:'smooth', block:'center' });
+    }
+    const out = document.getElementById('coach-output');
+    if(out) out.textContent = 'Example prompt loaded. You can edit it, then click Build Local Coach Note or Ask AI-Assisted Coach.';
+  }
+  window.useCoachExample = useCoachExample;
+
+  function openCoach(id){
+    setActiveCoachId(id);
+    currentCoachDraft = null;
+    const out = document.getElementById('coach-output');
+    if(out) out.textContent = 'Coach selected. Describe the situation or task, choose context, then build a local note or ask the AI-assisted coach.';
+    renderCoaches();
+    showWorkspace('apps');
+  }
+  window.openCoach = openCoach;
+
+  function coachContextSelections(){
+    function checked(id){ const el = document.getElementById(id); return !!(el && el.checked); }
+    return { journal:checked('coach-ctx-journal'), prf22:checked('coach-ctx-prf'), capsules:checked('coach-ctx-capsules'), fields:checked('coach-ctx-fields'), context:checked('coach-ctx-context'), moves:checked('coach-ctx-moves') };
+  }
+
+  function gatherCoachContext(sel){
+    sel = sel || coachContextSelections();
+    const ctx = {};
+    if(sel.journal) ctx.twinJournal = getJournal().slice(-14).map(j => ({ text:j.text, category:j.category, confidence:j.confidence }));
+    if(sel.prf22) ctx.prf22Profile = getTwinSafePrf22Summary();
+    if(sel.capsules) ctx.documentCapsules = getCapsules().slice(-8).map(c => ({ title:c.title, mode:c.mode, summary:c.summary, themes:c.themes, projectPurpose:c.projectPurpose }));
+    if(sel.fields) ctx.fieldMap = { summary:buildFieldMapSummary(getFieldScans()), scans:getFieldScans().slice(-8).map(s => ({ title:s.title, fieldType:getFieldTypeLabel(s.scanType), environment:s.environment, suppressionGap:s.suppressionGap, riskLevel:s.riskLevel, stressLoad:s.stressLoad, summary:s.summary, nextMove:s.nextMove, bioBond:s.bioBond })) };
+    if(sel.context) ctx.contextAssembly = getContextAssembly();
+    if(sel.moves) ctx.moves = { current:getMoveById(getCurrentMoveId()) || null, currentMovePlan:getCurrentMovePlan(), saved:getMoveCards().slice(-8) };
+    return ctx;
+  }
+
+  function coachSystemPrompt(def){
+    let base = 'You are a Navigator Coach inside a local-first agency app. You are not a therapist, grader, legal advisor, medical advisor, or final authority. Help the user think clearly while preserving authorship. Be structured, concrete, humble, and practical. Do not write as if you know more about the user than the provided context supports. Distinguish what is given, what is inferred, and what remains uncertain. End with one next question or next action.';
+    if(def.id === 'ethical-reasoning'){
+      base += '\n\nFor the Ethical Reasoning Coach, explicitly include: (1) ethical issue recognition, (2) the user\'s PRF perspective, (3) other possible PRF perspectives, (4) deduction, induction, abduction, and analogy as reasoning lenses, (5) common logical fallacies and cognitive distortions relevant to ethical reasoning, including straw man, false dilemma, ad hominem, appeal to authority, slippery slope, hasty generalization, confirmation bias, equivocation, red herring, and is/ought confusion, (6) OS1 shared-meaning conflict versus OS2 task-level coordination, and (7) one agency-preserving next move. Make clear that OS2 coordination is not forced OS1 agreement.';
+    }
+    if(def.id === 'capability-engine'){
+      base += '\n\nFor the Capability Engine Coach, use strict status discipline: distinguish established evidence, formal analogy/modeling hypothesis, pedagogical metaphor, and user-specific Navigator inference. Teach before applying when the user is in guided-introduction mode. Include the Three Freedoms, stress/survival compression, functional equivalence, OS2 bridges, and one Navigator action. Do not make medical, therapeutic, diagnostic, legal, or predictive claims.';
+    }
+    if(def.id === 'core-traditions'){
+      base += '\n\nFor the Core Traditions Coach, compare traditions as lenses rather than declaring a winner. Show what each tradition notices, what it may miss, and where different theories can support functionally equivalent action.';
+    }
+    if(def.id === 'critical-thinking'){
+      base += '\n\nFor the Critical Thinking Coach, separate issue, evidence, assumptions, alternatives, implications, and justified conclusion. Be explicit about warrant strength and what evidence would change the conclusion.';
+    }
+    if(def.id === 'research-project'){
+      base += '\n\nFor the Research Project Coach, help clarify contribution, audience, missing evidence, section structure, and one next writing or research move. Preserve the user\'s authorship.';
+    }
+    return base;
+  }
+
+
+
+  function buildCapabilityEngineLocalNote(input, mode, sel){
+    const pulse = getLatestPulse();
+    const pulseLow = pulse ? getLowestPulseDomain(pulse.scores || {}) : null;
+    const activeThreads = getLivingThreads().filter(t => (t.status || 'active') === 'active').slice(-5);
+    const ebb = getCapabilityEbbInputs();
+    const sim = buildSituationMapperInput();
+    const fieldCount = getFieldScans().length;
+    const moveCount = getMoveCards().length;
+    const progress = getCapabilityLessonProgress();
+    const completed = CAPABILITY_ENGINE_LESSONS.filter(l => progress.completed && progress.completed[l.id]).map(l => l.shortTitle);
+    return 'Capability Engine Coach Note — Guided Introduction + EBB Practice\n\nSituation / Field / Question:\n' + (input || '[Name the life field, course case, workplace pressure, research issue, or agency challenge.]')
+      + '\n\nGuided Introduction Progress:\nCompleted lessons: ' + (completed.length ? completed.join('; ') : 'none yet') + '\n' + formatCapabilityLessonProgressForText(progress)
+      + '\n\nEBB Case Connector:\nSelected case: ' + ebb.caseTitle
+      + '\n\nGuided Formal Status Map:\nClaim: ' + (ebb.statusClaim || '[Name one claim from the case or your own situation.]')
+      + '\nClassification: ' + ebb.statusType
+      + '\nWhy this matters: students should not treat evidence, formal analogy, pedagogical metaphor, and user-specific inference as if they had the same warrant.'
+      + '\n\nThree Capability Freedoms — Scores:\nMovement / Exit Freedom: ' + ebb.movementFreedom + ' / 5\nRefusal / Dissent Freedom: ' + ebb.refusalFreedom + ' / 5\nSocial Reconfiguration / Redesign Freedom: ' + ebb.redesignFreedom + ' / 5'
+      + '\n\nCapability Interpretation:\nLowest freedom: ' + sim.lowest_freedom.label + ' (' + sim.lowest_freedom.score + ' / 5).\n' + sim.continuation_question
+      + '\n\nStress, Pulse, and Coherence:\nField stress load: ' + ebb.stressLoad + '. Suppression gap: ' + ebb.suppressionGap + '. BioBond support: ' + ebb.bioBondSupport + '. OS2 bridge potential: ' + ebb.os2BridgePotential + '.\nWhat stress load, survival compression, or dark coherence may be present? ' + (pulse ? ('Latest Pulse average: ' + Number(pulse.avg || 0).toFixed(1) + '; lowest signal: ' + (pulseLow ? pulseLow.label : 'not available') + '.') : 'No Daily Pulse reading is available yet.')
+      + '\n\nFunctional Equivalence / OS2 Bridge:\nWhere might different PRFs coordinate around a shared capability or task without requiring full OS1 agreement? What minimal bridge preserves dignity, evidence, safety, agency, relationship, or future possibility?'
+      + '\n\nNavigator Actions:\nSuggested next action: choose one.\n1. Create or update a Field Scan.\n2. Start a Living Thread.\n3. Generate a Move Card.\n4. Select or revise a Current Move Plan.\n5. Create a Document Capsule.\n6. Ask the Twin for a Co-Living reflection.\nActive Living Threads currently available: ' + (activeThreads.length ? activeThreads.map(t => t.title).join('; ') : 'none') + '.\nContext available: ' + fieldCount + ' field scans, ' + moveCount + ' move cards.'
+      + '\n\nSituation Mapper Input for Future UCP/PA Modeling:\n' + JSON.stringify(sim, null, 2)
+      + '\n\nOne Question to Continue:\n' + sim.continuation_question;
+  }
+
+  function buildLocalStructuredText(def, input, mode, sel){
+    if(def.id === 'capability-engine') return buildCapabilityEngineLocalNote(input, mode, sel);
+    const ctx = gatherCoachContext(sel);
+    let text = def.title + ' — Local Coach Note\n\nTask / Situation:\n' + (input || '[No task entered.]') + '\n\nPurpose:\n' + def.purpose + '\n\nSuggested Structure:';
+    (def.steps || []).forEach((step, i) => { text += '\n' + (i+1) + '. ' + step; });
+    text += '\n\nSelected Local Context:\n' + JSON.stringify(ctx, null, 2).slice(0, mode === 'full' ? 7000 : 3000);
+    if(def.id === 'ethical-reasoning') text += '\n\nEthical Reasoning Reminder:\nInclude PRF perspective, other PRFs, deduction, induction, abduction, analogy, fallacy checks, OS1/OS2 distinction, and one agency-preserving next move.';
+    return text;
+  }
+
+  function buildCoachPrompt(def, input, mode, sel){
+    return 'Coach: ' + def.title + '\nMode: ' + mode + '\n\nUser task/situation:\n' + (input || '[No direct prompt entered.]') + '\n\nCoach definition:\n' + JSON.stringify({ purpose:def.purpose, outputs:def.outputs, steps:def.steps }, null, 2) + '\n\nSelected Navigator context:\n' + JSON.stringify(gatherCoachContext(sel), null, 2) + (def.id === 'capability-engine' ? '\n\nCapability Engine guided lessons:\n' + formatCapabilityLessonProgressForText(getCapabilityLessonProgress()) + '\n\nSituation Mapper Input:\n' + JSON.stringify(buildSituationMapperInput(), null, 2) : '');
+  }
+
+  function summarizeCoachText(text){
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    return truncateText(clean, 260) || 'Coach note created.';
+  }
+
+  function buildLocalCoachNote(){
+    const def = getCoachDef(getActiveCoachId());
+    const inputEl = document.getElementById('coach-input');
+    const modeEl = document.getElementById('coach-depth');
+    const input = inputEl ? inputEl.value.trim() : '';
+    const mode = modeEl ? modeEl.value : 'quick';
+    const sel = coachContextSelections();
+    const structuredText = buildLocalStructuredText(def, input, mode, sel);
+    currentCoachDraft = { id:uid('coachdraft'), coachId:def.id, coachTitle:def.title, title:def.title + ' — ' + new Date().toLocaleDateString(), input, mode, contextUsed:sel, summary:summarizeCoachText(structuredText), structuredText, source:'local', createdAt:new Date().toISOString(), updatedAt:new Date().toISOString() };
+    const out = document.getElementById('coach-output');
+    if(out) out.textContent = structuredText;
+  }
+  window.buildLocalCoachNote = buildLocalCoachNote;
+
+  async function askCoachWithAI(){
+    const def = getCoachDef(getActiveCoachId());
+    const inputEl = document.getElementById('coach-input');
+    const modeEl = document.getElementById('coach-depth');
+    const input = inputEl ? inputEl.value.trim() : '';
+    if(!input && !confirm('No situation/task text is entered. Continue using only selected local context?')) return;
+    const mode = modeEl ? modeEl.value : 'quick';
+    const sel = coachContextSelections();
+    const out = document.getElementById('coach-output');
+    if(out) out.textContent = 'Coach is assembling a structured response…';
+    try {
+      const reply = await callBackend(coachSystemPrompt(def), buildCoachPrompt(def, input, mode, sel), mode === 'full' ? 1500 : 950);
+      const structuredText = reply || buildLocalStructuredText(def, input, mode, sel);
+      currentCoachDraft = { id:uid('coachdraft'), coachId:def.id, coachTitle:def.title, title:def.title + ' — ' + new Date().toLocaleDateString(), input, mode, contextUsed:sel, summary:summarizeCoachText(structuredText), structuredText, source:'ai-assisted', createdAt:new Date().toISOString(), updatedAt:new Date().toISOString() };
+      if(out) out.textContent = structuredText;
+    } catch(e) {
+      setBackendStatus('bad', 'Backend unavailable');
+      const structuredText = buildLocalStructuredText(def, input, mode, sel) + '\n\n[Local fallback used because backend was unavailable.]';
+      currentCoachDraft = { id:uid('coachdraft'), coachId:def.id, coachTitle:def.title, title:def.title + ' — ' + new Date().toLocaleDateString(), input, mode, contextUsed:sel, summary:summarizeCoachText(structuredText), structuredText, source:'local-fallback', createdAt:new Date().toISOString(), updatedAt:new Date().toISOString() };
+      if(out) out.textContent = structuredText;
+    }
+  }
+  window.askCoachWithAI = askCoachWithAI;
+
+  function clearCoachDraft(){
+    currentCoachDraft = null;
+    const out = document.getElementById('coach-output');
+    if(out) out.textContent = 'Draft cleared. Choose a coach and build a new note when ready.';
+  }
+  window.clearCoachDraft = clearCoachDraft;
+
+  function saveCurrentCoachNote(){
+    if(!currentCoachDraft){ alert('Build a local note or ask the Coach first.'); return; }
+    const note = Object.assign({}, currentCoachDraft, { id:uid('coachnote'), savedAt:new Date().toISOString() });
+    setCoachNotes(getCoachNotes().concat([note]));
+    currentCoachDraft = Object.assign({}, note);
+    renderCoaches();
+    renderCoherencePulse();
+    renderStartHere();
+    renderFirstSession();
+    renderStudentOutputPanel();
+    renderLivingThreads();
+    renderWorkspaceDashboard();
+  }
+  window.saveCurrentCoachNote = saveCurrentCoachNote;
+
+  function sendCurrentCoachDraftToTwin(){
+    if(!currentCoachDraft){ alert('Build a Coach output first.'); return; }
+    showWorkspace('twin');
+    const input = document.getElementById('chat-input');
+    if(input){
+      input.value = 'I created this Coach draft. Please help me reflect on it without deciding for me. What seems most important, what might be missing, and what one question should I consider next?\n\n' + currentCoachDraft.structuredText;
+      input.focus();
+    }
+  }
+  window.sendCurrentCoachDraftToTwin = sendCurrentCoachDraftToTwin;
+
+  function viewCoachNote(id){
+    const note = getCoachNotes().find(n => n.id === id);
+    if(!note) return;
+    currentCoachDraft = Object.assign({}, note);
+    setActiveCoachId(note.coachId || getActiveCoachId());
+    showWorkspace('apps');
+    renderCoaches();
+    const out = document.getElementById('coach-output');
+    if(out) out.textContent = note.structuredText || note.summary || '';
+    const input = document.getElementById('coach-input');
+    if(input) input.value = note.input || '';
+  }
+  window.viewCoachNote = viewCoachNote;
+
+  function askTwinAboutCoachNote(id){
+    const note = getCoachNotes().find(n => n.id === id);
+    if(!note) return;
+    showWorkspace('twin');
+    const input = document.getElementById('chat-input');
+    if(input){
+      input.value = 'I saved this Coach Note. Please help me reflect on it as my Twin. Do not decide for me. Identify the most important pattern, the main blind spot or risk, and one concrete question I should answer next.\n\n' + (note.structuredText || note.summary || '');
+      input.focus();
+    }
+  }
+  window.askTwinAboutCoachNote = askTwinAboutCoachNote;
+
+  function createJournalFromCoachNote(id){
+    const note = getCoachNotes().find(n => n.id === id);
+    if(!note) return;
+    const text = prompt('Create a cautious Twin Journal seed from this Coach Note:', 'seems to be using ' + (note.coachTitle || 'a Coach') + ' to clarify agency, reasoning, and next moves');
+    if(text === null) return;
+    const entry = { id:uid('journal'), text:sanitizeJournalText(text), category:'ethics', confidence:.62, sourceTurnIds:[], timestamp:new Date().toISOString() };
+    setJournal(getJournal().concat([entry]));
+    recalculateCoverageFromJournal();
+    renderAll();
+  }
+  window.createJournalFromCoachNote = createJournalFromCoachNote;
+
+  function deleteCoachNote(id){
+    if(!confirm('Delete this Coach Note?')) return;
+    setCoachNotes(getCoachNotes().filter(n => n.id !== id));
+    renderCoaches();
+    renderCoherencePulse();
+    renderStartHere();
+    renderFirstSession();
+    renderStudentOutputPanel();
+    renderLivingThreads();
+    renderWorkspaceDashboard();
+  }
+  window.deleteCoachNote = deleteCoachNote;
+
+  function buildFictionalDemoData(){
+    const now = new Date();
+    const iso = now.toISOString();
+    const t1 = 'demo_turn_1', t2 = 'demo_turn_2', t3 = 'demo_turn_3', t4 = 'demo_turn_4';
+    const schoolId = 'demo_field_school', workId = 'demo_field_work', researchId = 'demo_field_research';
+    const move1 = 'demo_move_clarify_school', move2 = 'demo_move_biobond_work', move3 = 'demo_move_stabilize_research';
+    const chat = [
+      { id:t1, role:'assistant', content:'Hello. I am the fictional demo Twin. I begin incomplete and become clearer by learning what the user chooses to share. What field of life feels most demanding right now?', timestamp:iso },
+      { id:t2, role:'user', content:'School pressure is intense, but the deeper issue is that I care about meaningful work and not just finishing tasks.', timestamp:iso },
+      { id:t3, role:'assistant', content:'I may be learning that meaning matters more than performance alone. Where does effort currently feel like it routes, and where does it disappear?', timestamp:iso },
+      { id:t4, role:'user', content:'My research and teaching feel alive, but bureaucracy absorbs time and makes me question whether my effort is getting anywhere.', timestamp:iso }
+    ];
+    const journal = [
+      { id:'demo_journal_1', text:'seems to value meaningful work over performance theater', category:'meaning', confidence:.82, sourceTurnIds:[t2], timestamp:iso },
+      { id:'demo_journal_2', text:'appears to feel most coherent when effort routes into teaching or research', category:'agency', confidence:.78, sourceTurnIds:[t4], timestamp:iso },
+      { id:'demo_journal_3', text:'may need systems that preserve authorship rather than merely demand compliance', category:'ethics', confidence:.74, sourceTurnIds:[t4], timestamp:iso }
+    ];
+    const coverage = { agency:3, beauty:1, context:2, dynamism:2, information:2, evidence:1, meaning:4, ethics:3 };
+    const capsules = [
+      { id:'demo_capsule_1', title:'Research Style Capsule: Ethical Navigation Essay', mode:'research_style', fileName:'fictional-essay.txt', fileSize:4200, summary:'A fictional sample document developing the idea that ethical agency requires seeing the fields acting on the person, then choosing moves that preserve future agency.', themes:['agency','field mapping','ethical action','systems pressure','future possibility'], styleNotes:['synthetic','framework-building','pedagogical','cautiously formal'], projectPurpose:'Demonstrate how reflection, field mapping, and move deliberation can work together inside Navigator.', suggestedJournalEntry:'seems to build research by connecting lived pressure with formal maps of agency', followUpQuestion:'Which part of this research feels most connected to your own life project?', createdAt:iso }
+    ];
+    const fieldScans = [
+      { id:schoolId, title:'Course Deadline Pressure', scanType:'school_learning', fieldType:'School / Learning Field', environment:'A demanding course environment with clustered deadlines and AI shortcuts nearby.', rewards:'Fast submission, compliance with format, appearing competent.', punishes:'Slow original thinking, uncertainty, asking for more time, visible struggle.', routes:'Clear small tasks and direct instructor feedback route well.', lost:'Deep reflection disappears when deadlines compress.', bioBond:'A study partner and one faculty conversation can restore orientation.', nextMove:'Ask one clarifying question about the assignment scope before using AI as a shortcut.', rawCapacity:82, perceivedCapacity:49, stressLoad:76, suppressionGap:33, riskLevel:'high', riskLabel:'High suppression risk', summary:'High stress and a large gap between capacity and perceived expression.', createdAt:iso, savedAt:iso },
+      { id:workId, title:'Institutional Administration Field', scanType:'work_institution', fieldType:'Work / Institution Field', environment:'A workplace/institutional setting where paperwork and compliance absorb attention from core work.', rewards:'Responsiveness, procedural compliance, rapid adaptation to shifting expectations.', punishes:'Boundary setting, public critique, time spent on non-measurable care.', routes:'Direct teaching and relationship-based support still route.', lost:'Strategic and creative work gets fragmented by administrative demands.', bioBond:'Trusted colleagues and written boundaries preserve coherence.', nextMove:'Protect one block of time for high-value work and make the boundary explicit.', rawCapacity:88, perceivedCapacity:54, stressLoad:68, suppressionGap:34, riskLevel:'high', riskLabel:'High suppression risk', summary:'The field preserves some direct-value channels but suppresses deep work.', createdAt:iso, savedAt:iso },
+      { id:researchId, title:'Research / Creative Work Field', scanType:'research_creative', fieldType:'Research / Creative Field', environment:'A creative research environment where the user can connect ideas, build frameworks, and generate long-term projects.', rewards:'Synthesis, originality, careful naming, long-form development.', punishes:'Fragmentation, interruption, lack of protected time.', routes:'Writing, diagrams, app prototypes, and teaching integration route strongly.', lost:'Momentum disappears when survival fields consume the week.', bioBond:'The Twin, exported notes, and regular writing blocks serve as supports.', nextMove:'Schedule one protected writing session and use the Twin to name the next section before beginning.', rawCapacity:92, perceivedCapacity:84, stressLoad:38, suppressionGap:8, riskLevel:'low', riskLabel:'Agency still routing', summary:'Strong routing and low suppression when protected from other fields.', createdAt:iso, savedAt:iso }
+    ];
+    const contextAssembly = { text:'The fictional user is not simply deciding between school, work, and research. These fields combine into a context where deadline pressure and institutional demands threaten to consume the time needed for meaningful research. The central problem is how to stabilize immediate obligations without sacrificing the life-giving research field.', updatedAt:iso };
+    const moveCards = [
+      { id:move1, fieldScanId:schoolId, fieldTitle:'Course Deadline Pressure', fieldType:'School / Learning Field', pattern:'clarify', title:'Clarify assignment scope before acting', firstAction:'Send one short clarification request about scope, deadline expectations, and what counts as original contribution.', whatPreserves:'Preserves evidence, authorship, and decision space before defaulting to fastest output.', whatRisks:'May feel vulnerable because it reveals uncertainty in a field that rewards visible competence.', supportNeeded:'Ask a study partner to review the clarification message before sending.', timeScale:'next 24 hours', urgency:82, reversibility:90, suppressionRelief:68, futureAgencyValue:74, status:'saved', notes:'Demo move from school field.', createdAt:iso, savedAt:iso },
+      { id:move2, fieldScanId:workId, fieldTitle:'Institutional Administration Field', fieldType:'Work / Institution Field', pattern:'biobond', title:'Strengthen colleague BioBond before setting boundary', firstAction:'Ask a trusted colleague to help identify one defensible boundary around administrative overload.', whatPreserves:'Preserves relational support and reduces isolation before a harder institutional move.', whatRisks:'Requires revealing pressure and may depend on support that is imperfect.', supportNeeded:'Trusted colleague, written notes, and a clear boundary phrase.', timeScale:'this week', urgency:64, reversibility:76, suppressionRelief:72, futureAgencyValue:78, status:'saved', notes:'Demo move from work field.', createdAt:iso, savedAt:iso },
+      { id:move3, fieldScanId:researchId, fieldTitle:'Research / Creative Work Field', fieldType:'Research / Creative Field', pattern:'stabilize', title:'Protect one research block', firstAction:'Block one 60-minute session and begin by asking the Twin to name the next smallest research section.', whatPreserves:'Preserves future-pull, authorship, and the user’s most life-giving field.', whatRisks:'May be interrupted by more urgent fields unless protected explicitly.', supportNeeded:'Calendar block, exported notes, and a short opening prompt.', timeScale:'next 1–3 days', urgency:54, reversibility:86, suppressionRelief:42, futureAgencyValue:92, status:'saved', notes:'Demo move from research field.', createdAt:iso, savedAt:iso }
+    ];
+
+    const prf22Profile = {
+      id:'demo_prf22_1', source:'PRF-22', profileType:'E-Twin Profile', importedAt:iso, fileName:'fictional-prf22-profile.json', version:'demo', includeInTwin:true,
+      foundations:{ care:88, fairness:84, loyalty:52, authority:38, purity:31 },
+      foundationsRanked:[{key:'care', label:'Care / Harm', value:88},{key:'fairness', label:'Fairness / Reciprocity', value:84},{key:'loyalty', label:'Loyalty / Belonging', value:52},{key:'authority', label:'Authority / Legitimacy', value:38},{key:'purity', label:'Purity / Boundary', value:31}],
+      reasoningStyle:{ logicalIntuitiveRatio:68, idealismRelativism:42, styleLabel:'evidence-seeking with strong care/fairness pull' },
+      atcf:{ identityStability:74, metacognitiveFlexibility:82, stressResilience:61 },
+      trust:{ trustBaseline:54, institutionalTrust:39 },
+      orientation:{ selfExpressionSurvival:66 },
+      growthTarget:'Practice preserving care and fairness while setting clearer boundaries under institutional pressure.',
+      questionsForTwin:['When does care become over-responsibility?','What kinds of fairness violations activate stress fastest?','Which institutions deserve more trust, and which require verification?'],
+      summary:'Demo PRF-22 baseline: strongest recognized pulls are Care/Harm and Fairness/Reciprocity, with evidence-seeking reasoning, moderate stress resilience, and cautious institutional trust. Treat this as a starting map, not a verdict.',
+      raw:null
+    };
+    const coachNotes = [{ id:'demo_coach_note_1', coachId:'ethical-reasoning', coachTitle:'Ethical Reasoning Coach', title:'Ethical Reasoning Demo Note', input:'Should the fictional student use AI to finish quickly under deadline pressure?', mode:'quick', contextUsed:{ journal:true, prf22:true, fields:true, context:true }, summary:'Maps the issue as a PRF-sensitive conflict between survival pressure, authorship, and OS2 coordination with the course requirements.', structuredText:'Ethical Reasoning Coach Note\n\nSituation / Ethical Issue:\nThe fictional student feels pressure to use AI as the fastest route under deadline stress.\n\nMy PRF Perspective:\nMeaning, authorship, care, and fairness are highly salient.\n\nReasoning Lenses:\nDeduction asks what academic integrity requires. Induction asks what deadline pressure usually produces. Abduction asks whether the behavior is best explained as dishonesty or survival pressure. Analogy compares this to other institutional environments where performance theater crowds out learning.\n\nFallacy Watch:\nAvoid false dilemma: either pure original work or total cheating. Avoid hasty generalization about student character.\n\nOS1 / OS2:\nOS1 disagreement may concern what counts as authentic authorship. OS2 bridge may be a transparent AI-use plan that preserves learning while meeting course tasks.\n\nAgency-Preserving Next Move:\nAsk one clarifying question and create a plan for what AI may and may not do.', source:'demo', createdAt:iso, updatedAt:iso }];
+    const coherencePulse = [
+      { id:'demo_pulse_1', createdAt:iso, dateLabel:'Demo 1', scores:{ physicalEnergy:2, temporalHorizon:2, relationalCoherence:3, structuralClarity:2, identityIntegrity:3, recoveryAccess:2, beautyAweMeaning:4 }, avg:2.6, lowestKey:'physicalEnergy', note:'Deadline pressure is narrowing the day, but music and one supportive conversation still help.', relationalNote:'A study partner may also be under the same pressure.', abcThought:ABCD_PULSE_THOUGHTS.physicalEnergy },
+      { id:'demo_pulse_2', createdAt:iso, dateLabel:'Demo 2', scores:{ physicalEnergy:3, temporalHorizon:3, relationalCoherence:3, structuralClarity:3, identityIntegrity:4, recoveryAccess:2, beautyAweMeaning:4 }, avg:3.1, lowestKey:'recoveryAccess', note:'A small plan created more clarity, but recovery is still limited.', relationalNote:'', abcThought:ABCD_PULSE_THOUGHTS.recoveryAccess }
+    ];
+
+    const livingThreads = [
+      { id:'demo_thread_1', title:'Protect one weekly research block', type:'inquiry', status:'active', why:'This thread protects the user’s future-pull and authorship by keeping meaningful research alive even when institutional demands expand.', obstacle:'Administrative pressure and deadline compression can make the research field disappear from attention.', nextContact:'Before the next research block, ask the Twin to help name the smallest writable section.', twinRole:'Follow up gently; help scale the research move down rather than let it vanish.', connectedSignals:['temporalHorizon','identityIntegrity','beautyAweMeaning'], createdAt:iso, updatedAt:iso, lastDiscussedAt:'' },
+      { id:'demo_thread_2', title:'Keep Beauty/Awe in the week', type:'beauty_awe', status:'active', why:'Beauty/Awe keeps the world larger than the pressure field and prevents coherence from becoming mere endurance.', obstacle:'Stress tends to make beauty feel optional or inefficient.', nextContact:'Take one photo, play one piece of music, or step outside for five minutes before returning to work.', twinRole:'Ask about Beauty/Awe as a real coherence signal, not as decoration.', connectedSignals:['beautyAweMeaning','recoveryAccess'], createdAt:iso, updatedAt:iso, lastDiscussedAt:'' }
+    ];
+    const currentMovePlan = { id:'demo_plan_1', moveId:move1, moveTitle:'Clarify assignment scope before acting', field:'Course Deadline Pressure', whyNow:'This move is worth considering now because school pressure is high and ambiguity is pushing the user toward the fastest acceptable output. Clarification may preserve authorship without requiring a major confrontation.', firstSmallAction:'Draft a two-sentence clarification message asking what counts as original contribution and what must be completed first.', supportNeeded:'A study partner or trusted reviewer can check that the message is concise and not over-explained.', riskToWatch:'Watch for pressure to apologize excessively or accept unclear expectations without question.', whatNotToSacrifice:'Do not sacrifice authorship, dignity, or the right to understand the demand before responding.', pauseOrReviseIf:'Pause if the reply creates new risk, if stress spikes, or if a simpler stabilizing action becomes necessary first.', checkBack:'Check back within 24 hours.', status:'draft', createdAt:iso, updatedAt:iso };
+    return { chat, journal, coverage, questions:extractQuestionsFromChat(chat), mode:'twin_asks', documentCapsules:capsules, fieldScans, contextAssembly, moveCards, pendingMoveCards:[], currentMoveId:move1, moveCompareSelection:[move1,move2,move3], moveComparisonLens:'balanced', currentMovePlan, prf22Profile, coachNotes, livingThreads, coherencePulse };
+  }
+
+  function loadDemoData(){
+    const existing = getChat().length + getJournal().length + getCapsules().length + getFieldScans().length + getMoveCards().length + getCoachNotes().length + getLivingThreads().length + getCoherencePulseHistory().length;
+    const warning = existing ? 'Load fictional demo data? This will replace the current local Navigator memory in this browser. Export JSON first if you want to keep your current work.' : 'Load fictional demo data into this browser?';
+    if(!confirm(warning)) return;
+    const demo = buildFictionalDemoData();
+    setChat(demo.chat);
+    setJournal(demo.journal);
+    setCoverage(demo.coverage);
+    setQuestions(demo.questions);
+    setCapsules(demo.documentCapsules);
+    setFieldScans(demo.fieldScans);
+    setContextAssembly(demo.contextAssembly);
+    setMoveCards(demo.moveCards);
+    setPendingMoveCards([]);
+    setCurrentMoveId(demo.currentMoveId);
+    setMoveCompareSelection(demo.moveCompareSelection);
+    setMoveComparisonLens(demo.moveComparisonLens);
+    setCurrentMovePlan(demo.currentMovePlan);
+    setPrf22Profile(demo.prf22Profile || null);
+    setCoachNotes(demo.coachNotes || []);
+    setLivingThreads(demo.livingThreads || []);
+    setCoherencePulseHistory(demo.coherencePulse || []);
+    clearPendingCapsule();
+    try { localStorage.setItem(KEYS.mode, demo.mode); localStorage.setItem(KEYS.lastSaved, new Date().toISOString()); } catch(e) {}
+    showWorkspace('home');
+    renderAll();
+    alert('Fictional demo data loaded. Explore Home, Field Map, Moves, and Help to see the complete workflow.');
+  }
+  window.loadDemoData = loadDemoData;
+
+  function clearTwinMemory(){
+    if(!confirm('Clear the Twin conversation, journal, PRF-22 profile, capsules, Daily Pulse readings, field scans, context assembly, move cards, coach notes, and comparison selections from this browser?')) return;
+    [KEYS.chat, KEYS.journal, KEYS.coverage, KEYS.questions, KEYS.capsules, KEYS.pendingCapsule, KEYS.fieldScans, KEYS.contextAssembly, KEYS.moveCards, KEYS.pendingMoveCards, KEYS.currentMoveId, KEYS.moveCompareSelection, KEYS.moveComparisonLens, KEYS.currentMovePlan, KEYS.prf22Profile, KEYS.coachNotes, KEYS.livingThreads, KEYS.coherencePulse, KEYS.lastSaved].forEach(k => { try { localStorage.removeItem(k); } catch(e) {} });
+    renderAll();
+  }
+  window.clearTwinMemory = clearTwinMemory;
+
+  function setPwaStatus(kind, label){
+    const dot = document.getElementById('pwa-dot');
+    const lab = document.getElementById('pwa-label');
+    if(dot){ dot.className = 'dot ' + (kind || 'wait'); }
+    if(lab){ lab.textContent = label || 'PWA ready'; }
+  }
+
+  async function registerNavigatorPwa(){
+    if(!ENABLE_PWA){ setPwaStatus('wait', 'PWA off'); return; }
+    if(!('serviceWorker' in navigator)){ setPwaStatus('bad', 'PWA unsupported'); return; }
+    try{
+      const reg = await navigator.serviceWorker.register('./sw.js');
+      setPwaStatus('ok', 'PWA installable');
+      if(reg.waiting){ setPwaStatus('wait', 'PWA update ready'); }
+      reg.addEventListener('updatefound', () => {
+        const worker = reg.installing;
+        if(!worker) return;
+        worker.addEventListener('statechange', () => {
+          if(worker.state === 'installed' && navigator.serviceWorker.controller){
+            setPwaStatus('wait', 'PWA update ready');
+          }
+        });
+      });
+    } catch(e){
+      setPwaStatus('bad', 'PWA registration failed');
+    }
+  }
+
+  async function clearPwaCache(){
+    if(!confirm('Clear cached PWA files and unregister service workers for this Navigator app? Your local Navigator memory is stored separately and should remain, but export JSON first if you want a backup.')) return;
+    try{
+      if('serviceWorker' in navigator){
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(r => r.unregister()));
+      }
+      if('caches' in window){
+        const names = await caches.keys();
+        await Promise.all(names.filter(n => n.indexOf('navigator-') === 0).map(n => caches.delete(n)));
+      }
+      setPwaStatus('wait', 'PWA cache cleared');
+      alert('PWA cache cleared. Reload the page to fetch the newest files.');
+    } catch(e){
+      alert('Could not fully clear PWA cache: ' + e.message);
+    }
+  }
+  window.clearPwaCache = clearPwaCache;
+
+  function applyHashWorkspace(){
+    const raw = String(window.location.hash || '').replace('#','').toLowerCase();
+    const aliases = { coaches:'apps', coach:'apps', fieldmap:'field', fields:'field', start:'start', firstsession:'firstsession', first:'firstsession', session:'firstsession', guided:'firstsession', pulse:'pulse', twin:'twin', threads:'threads', memory:'memory', moves:'moves', help:'help' };
+    const name = aliases[raw] || raw;
+    if(WORKSPACES.includes(name)) showWorkspace(name);
+  }
+
+  window.addEventListener('hashchange', applyHashWorkspace);
+
+  registerNavigatorPwa();
+  renderAll();
+  applyHashWorkspace();
+})();
